@@ -1,6 +1,6 @@
 # Cubuild Playtest Build
 
-Thanks for testing! This is a single self-contained Windows x64 executable. Run **Cubuild.exe**; no installer, DLLs, or extra folders are required. On launch it unpacks its bundled runtime/content to a temporary folder automatically.
+Alternate Timeline is a separate experimental branch and profile. Build/run its own **Cubuild.exe**; do not copy the executable over the normal install. The title bar identifies this branch. Its worlds and custom content live separately from normal Cubuild.
 
 Windows SmartScreen may warn that the app is unsigned; choose “More info” → “Run anyway” if you trust the sender.
 
@@ -44,14 +44,13 @@ and some progression/automation systems remain incomplete.
 
 ## Where data is stored
 
-- World saves: `%LOCALAPPDATA%\Cubuild\saves`.
-  To bring an older world over, put its `saves` folder next to `Cubuild.exe` before first launch, or copy the `.cubuild` file into `%LOCALAPPDATA%\Cubuild\saves` directly.
-  Replacing `Cubuild.exe` with a newer build keeps both saves and custom blocks.
-- Custom block definitions and textures:
-  `%LOCALAPPDATA%\Cubuild\CustomContent\custom_blocks.json`
-- Error logs: `app_error.log` and `save_error.log` next to the executable or in the current working directory.
+- World saves: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\saves`.
+  To test an existing world, copy its `.cubuild` file into this folder; this does not alter the normal-profile copy.
+- Custom block definitions and textures: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\CustomContent\custom_blocks.json`.
+- Runtime logs: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\logs`.
+- Native fallback libraries: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\native`.
 
-World saves use the v25 format. Older saves are upgraded when saved by this build. Loading a world
+World saves use the v26 format. Older saves are upgraded when saved by this build. Loading a world
 automatically imports any custom blocks embedded in that save that are not installed yet. Share a
 world by sending its `.cubuild` file; the custom block definitions travel inside it.
 
