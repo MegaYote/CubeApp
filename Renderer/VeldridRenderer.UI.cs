@@ -683,9 +683,35 @@ namespace Cubuild.Renderer
                 }
             }
 
+            // Why the last click was refused (e.g. raw ore in a kiln needs a forge).
+            if (!string.IsNullOrEmpty(_hud.SmeltStatus))
+            {
+                uint warnCol = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 0.72f, 0.30f, 1f));
+                fg.AddText(panelTopLeft + new Vector2(2f, panelH * uiScale + 5f), warnCol, _hud.SmeltStatus);
+            }
+
             DrawInventoryStripBelow(new Vector2(0f, panelH * uiScale + 24f), uiScale, contentScreen, fg, fgTextCol);
             ImGui.End();
             ImGui.PopStyleVar();
+
+            // The cursor-held stack floats at the mouse, same as the E-menu and crafting
+            // screens. Without this, taking input/fuel out of the kiln made it vanish.
+            if (_hud.HeldStack.HasValue)
+            {
+                int heldId = _hud.HeldStack.Value.ItemId;
+                var uv = IconUv(heldId, out IntPtr heldTex);
+                if (heldTex != IntPtr.Zero)
+                {
+                    var mp = ImGui.GetMousePos();
+                    float half = 16f * uiScale * 0.5f;
+                    var drawList = ImGui.GetForegroundDrawList();
+                    drawList.AddImage(heldTex, mp + new Vector2(-half, -half), mp + new Vector2(half, half),
+                        new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W));
+                    int heldCount = _hud.HeldStack.Value.Count;
+                    if (heldCount > 1)
+                        drawList.AddText(mp + new Vector2(half - 16f, half - 17f), fgTextCol, heldCount.ToString());
+                }
+            }
         }
 
         /// <summary>Draws one kiln cell with its icon and click target.</summary>
@@ -1156,9 +1182,6 @@ namespace Cubuild.Renderer
             }
             else if (m.Screen == GameScreen.CreateWorld)
             {
-                // Survival is disabled for now; keep the selector on Creative so a stale saved
-                // state can't reopen the screen with Survival highlighted.
-                m.SelectedMode = GameMode.Creative;
                 ImGui.SetNextWindowPos(new Vector2(size.X / 2f - 150f, size.Y / 2f - 135f), ImGuiCond.Always);
                 ImGui.SetNextWindowSize(new Vector2(300, 270), ImGuiCond.Always);
                 ImGui.Begin("##createworld", windowFlags);
@@ -1181,14 +1204,10 @@ namespace Cubuild.Renderer
                     m.SelectedMode = GameMode.Creative;
                 }
                 ImGui.SameLine();
-                ImGui.BeginDisabled();
-                if (ImGui.RadioButton("Survival (UNFINISHED)", m.SelectedMode == GameMode.Survival))
+                if (ImGui.RadioButton("Survival", m.SelectedMode == GameMode.Survival))
                 {
                     m.SelectedMode = GameMode.Survival;
                 }
-                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip("Survival is temporarily unavailable in this build.");
-                ImGui.EndDisabled();
                 ImGui.Spacing();
                 if (ImGui.Button("Create World", new Vector2(220, 34)))
                 {

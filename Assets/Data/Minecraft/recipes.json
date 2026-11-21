@@ -18,6 +18,11 @@
     { "input": ["flint", "flint", "stick", "sap"], "output": "flint_pickaxe", "count": 1, "station": "hand" },
     { "input": ["flint", "sap", "stick", ""], "output": "flint_shovel", "count": 1, "station": "hand" },
 
+    // Light: sap is the primitive fuel, coal/charcoal the proper one.
+    { "input": ["sap", "", "stick", ""], "output": "sap_torch", "count": 1, "station": "hand" },
+    { "input": ["coal", "", "stick", ""], "output": "torch", "count": 4, "station": "hand" },
+    { "input": ["charcoal", "", "stick", ""], "output": "torch", "count": 4, "station": "hand" },
+
     // ---- Carpenter: stations, construction, transport and tools (3x3) ----
     // Four red clay + four cobblestone make the first kiln; fired bricks are made inside it.
     { "input": ["redclay", "cobblestone", "redclay", "cobblestone", "", "cobblestone", "redclay", "cobblestone", "redclay"], "output": "kiln", "count": 1, "station": "carpenter" },
@@ -45,6 +50,10 @@
     { "input": ["stick", "", "stick", "stick", "planks", "stick", "stick", "", "stick"], "output": "rail", "count": 16, "station": "carpenter" },
 
     // Copper tools and higher tiers remain carpenter-made and consume their existing material IDs.
+    // Stone is the missing rung between flint and copper/iron (flint = tier 1, stone/copper = 2).
+    { "input": ["cobblestone", "cobblestone", "cobblestone", "", "stick", "", "", "stick", ""], "output": "stone_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["cobblestone", "cobblestone", "", "cobblestone", "stick", "", "", "stick", ""], "output": "stone_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "cobblestone", "", "", "stick", "", "", "stick", ""], "output": "stone_shovel", "count": 1, "station": "carpenter" },
     { "input": ["copper", "copper", "copper", "", "stick", "", "", "stick", ""], "output": "copper_pickaxe", "count": 1, "station": "carpenter" },
     { "input": ["copper", "copper", "", "copper", "stick", "", "", "stick", ""], "output": "copper_axe", "count": 1, "station": "carpenter" },
     { "input": ["", "copper", "", "", "stick", "", "", "stick", ""], "output": "copper_shovel", "count": 1, "station": "carpenter" },

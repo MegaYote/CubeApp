@@ -56,6 +56,8 @@ namespace Cubuild.Renderer
         public float SmeltBurnProgress;
         /// <summary>Preview of what the kiln input will produce (null = it can't smelt).</summary>
         public int SmeltOutputPreview;
+        /// <summary>Why the last kiln click was rejected, or empty.</summary>
+        public string SmeltStatus;
         public bool BiomeMenuOpen;
         public bool HandEditorOpen;
         /// <summary>Command input overlay; captures keyboard and suppresses gameplay input.</summary>

@@ -40,6 +40,9 @@ namespace Cubuild
         /// <summary>Finished goods waiting to be collected.</summary>
         public (int ItemId, int Count)? SmeltOutput { get; private set; }
 
+        /// <summary>Why the last kiln click was rejected, or empty when the last action worked.</summary>
+        public string SmeltStatus { get; private set; } = "";
+
         /// <summary>Seconds of heat left in the current fuel unit.</summary>
         public float SmeltBurnTime { get; private set; }
 
@@ -65,22 +68,61 @@ namespace Cubuild
 
         public void OpenSmelter(int stationBlockId = 0)
         {
-            SmeltStationBlockId = stationBlockId == _idForge ? _idForge : _idKiln;
+            int station = stationBlockId == _idForge ? _idForge : _idKiln;
+            if (SmeltStationBlockId != station) SmeltProgress = 0f;
+            SmeltStationBlockId = station;
+            SmeltStatus = "";
             SmeltOpen = true;
         }
 
-        /// <summary>Closes the screen, returning the input and fuel to the player (never lost).</summary>
+        /// <summary>Closes the screen, returning the input, fuel and finished goods to the
+        /// player (never lost).</summary>
         public void CloseSmelter()
         {
             if (SmeltInput is { } i) GiveOrDrop(i.ItemId, i.Count);
             if (SmeltFuel is { } f) GiveOrDrop(f.ItemId, f.Count);
+            if (SmeltOutput is { } o) GiveOrDrop(o.ItemId, o.Count);
             SmeltInput = null;
             SmeltFuel = null;
+            SmeltOutput = null;
             SmeltActiveFuelId = 0;
             SmeltBurnTime = 0f;
             SmeltProgress = 0f;
             SmeltStationBlockId = 0;
+            SmeltStatus = "";
             SmeltOpen = false;
+        }
+
+        /// <summary>Changing the input item resets partial progress; adding/removing from
+        /// the same stack keeps it.</summary>
+        private void SetSmeltInput((int ItemId, int Count)? value)
+        {
+            if (!SmeltInput.HasValue || !value.HasValue ||
+                SmeltInput.Value.ItemId != value.Value.ItemId)
+            {
+                SmeltProgress = 0f;
+            }
+            SmeltInput = value;
+        }
+
+        /// <summary>Validates a held item for the input/fuel slot and records a readable
+        /// reason when it is refused (e.g. raw ore in a kiln needs a forge).</summary>
+        private bool SmeltAccepts(int itemId, bool isInput)
+        {
+            if (!isInput)
+            {
+                if (SmeltRegistry.IsFuel(itemId)) return true;
+                SmeltStatus = "That isn't fuel.";
+                return false;
+            }
+
+            if (SmeltRegistry.Find(itemId, SmeltStationName) != null) return true;
+
+            string other = SmeltStationName == "forge" ? "Kiln" : "Forge";
+            SmeltStatus = SmeltRegistry.Find(itemId, other.ToLowerInvariant()) != null
+                ? "That needs the " + other + "."
+                : "That item can't be smelted.";
+            return false;
         }
 
         /// <summary>Inventory-style click on one of the three kiln cells.</summary>
@@ -98,60 +140,87 @@ namespace Cubuild
             bool isInput = slot == 0;
             var current = isInput ? SmeltInput : SmeltFuel;
 
+            void SetSlot((int ItemId, int Count)? value)
+            {
+                SmeltStatus = "";
+                if (isInput)
+                {
+                    SetSmeltInput(value);
+                }
+                else
+                {
+                    SmeltFuel = value;
+                    if (value is not { Count: > 0 })
+                    {
+                        SmeltBurnTime = 0f;
+                        SmeltActiveFuelId = 0;
+                    }
+                }
+            }
+
             if (!rightClick)
             {
                 if (held.HasValue)
                 {
                     // Fuel only accepts fuel; the input only accepts something smeltable.
-                    if (isInput ? SmeltRegistry.Find(held.Value.ItemId, SmeltStationName) == null : !SmeltRegistry.IsFuel(held.Value.ItemId))
-                        return;
+                    if (!SmeltAccepts(held.Value.ItemId, isInput)) return;
+
                     int heldId = held.Value.ItemId, heldCount = held.Value.Count;
                     if (current is { } c && c.ItemId == heldId)
                     {
-                        int merged = c.Count + heldCount;
                         int cap = ItemRegistry.StackSizeOf(heldId);
-                        int add = Math.Min(merged, cap) - c.Count;
+                        int add = Math.Min(heldCount, cap - c.Count);
                         if (add > 0)
                         {
-                            if (isInput) SmeltInput = (heldId, c.Count + add); else SmeltFuel = (heldId, c.Count + add);
+                            SetSlot((heldId, c.Count + add));
                             int left = heldCount - add;
                             HeldStack = left > 0 ? (heldId, left) : null;
                         }
                     }
                     else
                     {
-                        if (isInput) SmeltInput = (heldId, heldCount); else SmeltFuel = (heldId, heldCount);
-                        HeldStack = current is { } cc && cc.ItemId > 0 ? (cc.ItemId, cc.Count) : null;
+                        SetSlot((heldId, heldCount));
+                        HeldStack = current is { ItemId: > 0 } cc ? (cc.ItemId, cc.Count) : null;
                     }
                 }
-                else if (current is { } c2 && c2.ItemId > 0)
+                else if (current is { ItemId: > 0 } c2)
                 {
                     HeldStack = (c2.ItemId, c2.Count);
-                    if (isInput) SmeltInput = null; else SmeltFuel = null;
-                    // Pulling fuel out before it's spent discards the unused burn time.
-                    if (!isInput) { SmeltBurnTime = 0f; SmeltActiveFuelId = 0; }
+                    SetSlot(null);
                 }
             }
             else
             {
                 if (held.HasValue)
                 {
-                    if (isInput ? SmeltRegistry.Find(held.Value.ItemId, SmeltStationName) == null : !SmeltRegistry.IsFuel(held.Value.ItemId))
-                        return;
+                    if (!SmeltAccepts(held.Value.ItemId, isInput)) return;
+
                     int heldId = held.Value.ItemId;
-                    if (current is not { } c || c.ItemId == 0)
+                    if (current is { ItemId: > 0 } c && c.ItemId == heldId)
                     {
-                        if (isInput) SmeltInput = (heldId, 1); else SmeltFuel = (heldId, 1);
+                        // Right-click adds one to an existing same-item stack.
+                        int cap = ItemRegistry.StackSizeOf(heldId);
+                        if (c.Count < cap)
+                        {
+                            SetSlot((heldId, c.Count + 1));
+                            int left = held.Value.Count - 1;
+                            HeldStack = left > 0 ? (heldId, left) : null;
+                        }
+                    }
+                    else if (current is not { ItemId: > 0 })
+                    {
+                        SetSlot((heldId, 1));
                         int left = held.Value.Count - 1;
                         HeldStack = left > 0 ? (heldId, left) : null;
                     }
+                    // A different item already in the slot: leave both alone.
                 }
-                else if (current is { } c3 && c3.Count > 1)
+                else if (current is { ItemId: > 0 } c3)
                 {
-                    // Right-click takes one item back onto the cursor.
-                    if (isInput) SmeltInput = (c3.ItemId, c3.Count - 1); else SmeltFuel = (c3.ItemId, c3.Count - 1);
+                    // Right-click takes one back onto the cursor, including the last one.
+                    int left = c3.Count - 1;
+                    SetSlot(left > 0 ? (c3.ItemId, left) : null);
                     HeldStack = (c3.ItemId, 1);
-                    if (!isInput && SmeltFuel!.Value.Count == 0) { SmeltBurnTime = 0f; SmeltActiveFuelId = 0; }
                 }
             }
         }
@@ -168,6 +237,14 @@ namespace Cubuild
             if (take <= 0) return;
             HeldStack = (o.ItemId, (held?.Count ?? 0) + take);
             SmeltOutput = o.Count - take > 0 ? (o.ItemId, o.Count - take) : null;
+            SmeltStatus = "";
+        }
+
+        private bool SmeltOutputHasRoom(SmeltRecipe recipe)
+        {
+            if (SmeltOutput is not { } o) return true;
+            return o.ItemId == recipe.OutputItemId
+                && o.Count < ItemRegistry.StackSizeOf(o.ItemId);
         }
 
         /// <summary>
@@ -190,6 +267,11 @@ namespace Cubuild
                 SmeltProgress = 0f;
                 return;
             }
+
+            // A finished product waiting for room stays at 100% and stops burning more fuel
+            // until the player collects it.
+            if (SmeltProgress >= 1f && !SmeltOutputHasRoom(recipe))
+                return;
 
             // Light the next fuel unit when the previous one is spent.
             if (SmeltBurnTime <= 0f)
@@ -218,25 +300,22 @@ namespace Cubuild
             // with the input and avoids a burst of completions on a long frame.
             if (SmeltProgress >= 1f)
             {
-                SmeltProgress = 0f;
-                // Only one product at a time can stack, same as a real furnace output slot.
-                if (SmeltOutput is { } o && o.ItemId != recipe.OutputItemId)
+                if (!SmeltOutputHasRoom(recipe))
+                {
+                    SmeltProgress = 1f;
                     return;                     // output is blocked - wait for it to be taken
+                }
 
                 if (SmeltOutput is { } o2)
-                {
-                    int cap = ItemRegistry.StackSizeOf(recipe.OutputItemId);
-                    if (o2.Count < cap) SmeltOutput = (recipe.OutputItemId, o2.Count + 1);
-                }
+                    SmeltOutput = (recipe.OutputItemId, o2.Count + 1);
                 else
-                {
                     SmeltOutput = (recipe.OutputItemId, 1);
-                }
 
+                SmeltProgress = 0f;
                 if (SmeltInput is { } inp)
                 {
                     int left = inp.Count - 1;
-                    SmeltInput = left > 0 ? (inp.ItemId, left) : null;
+                    SetSmeltInput(left > 0 ? (inp.ItemId, left) : null);
                 }
             }
         }

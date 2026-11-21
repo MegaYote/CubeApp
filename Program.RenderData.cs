@@ -265,6 +265,7 @@ namespace Cubuild
       SmeltInput = World.SmeltInput, SmeltFuel = World.SmeltFuel, SmeltOutput = World.SmeltOutput,
       SmeltProgress = World.SmeltProgress, SmeltBurnProgress = World.SmeltBurnProgress,
       SmeltOutputPreview = World.SmeltRecipeForInput?.OutputItemId ?? 0,
+      SmeltStatus = World.SmeltStatus,
                 IsMinecraftMode = World.IsMinecraftMode,
                 FrontierProgression = World.FrontierProgression,
                 SaplingGrowthText = saplingText,

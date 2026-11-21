@@ -153,6 +153,7 @@ namespace Cubuild
         /// <summary>Total count of an item across the bag and hotbar.</summary>
         public void Dispose()
         {
+            try { if (SmeltOpen) CloseSmelter(); } catch { }
             try { _chunkGenWorker?.Dispose(); } catch { }
             try { (_meshQueue as MeshWorker)?.Dispose(); } catch { }
         }
