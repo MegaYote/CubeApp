@@ -810,6 +810,9 @@ namespace Cubuild
             Chunks.ChunkLoaded = OnChunkLoadedForRailSag;
             BlockTicks = new BlockTickScheduler(Chunks, Mesher);
             _chunkGenWorker = new ChunkGenWorker(Chunks, () => ChunkGenerated?.Invoke(), Math.Max(1, chunkGenWorkers));
+            // Internal memory layers: learn activity and important blocks from the edit stream.
+            // Nothing gameplay-facing reads these yet.
+            BlockEdited += OnWorldMemoryEdited;
 
             Hotbar = new int[HotbarSlots];
             for (int i = 0; i < HotbarSlots; i++)

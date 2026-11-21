@@ -67,6 +67,20 @@ namespace Cubuild
         /// </summary>
         public PlayerTerritoryTracker Territory { get; } = new();
 
+        /// <summary>INTERNAL, non-gameplay: per-chunk activity heat. Nothing reads this yet.</summary>
+        public ChunkAttentionTracker Attention { get; } = new();
+
+        /// <summary>INTERNAL, non-gameplay: where the player-relevant blocks were placed.
+        /// Nothing reads this yet.</summary>
+        public PointOfInterestRegistry PointsOfInterest { get; } = new();
+
+        /// <summary>Feed the internal memory layers from the block-edit stream. No gameplay.</summary>
+        private void OnWorldMemoryEdited(int x, int y, int z, int blockId, int meta)
+        {
+            PointsOfInterest.OnBlockChanged(x, y, z, blockId);
+            Attention.AddEdit(x + 0.5, z + 0.5);
+        }
+
         /// <summary>
         /// The world's default spawn point (player EYE position, matching LocalPlayer.Position).
         /// Chosen once when a world starts (random safe spot near the origin on grass/sand); the

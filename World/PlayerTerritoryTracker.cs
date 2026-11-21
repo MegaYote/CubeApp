@@ -37,8 +37,6 @@ namespace Cubuild
         /// <summary>Territory radius in chunks. 6 = 12-chunk diameter.</summary>
         public const int TerritoryRadiusChunks = 6;
 
-        public readonly record struct ChunkColumn(int X, int Z);
-
         private readonly Dictionary<ChunkColumn, double> _timeByChunk = new();
         private readonly HashSet<ChunkColumn> _territory = new();
         private readonly List<ChunkColumn> _homeCluster = new();
