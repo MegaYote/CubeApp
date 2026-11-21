@@ -65,8 +65,9 @@ multiple existing systems serve the same fantasy, while keeping each milestone p
 
 ### 1. Make the world reliably remember
 
-- Persist logically persistent state: train couplings and momentum, station contents and
-  work-in-progress, pending ecology ticks, ground items, territory, attention, POIs.
+- Persist logically persistent state: train couplings and momentum, per-station contents
+  and work-in-progress, pending ecology ticks, in-flight falling blocks, ground items,
+  territory, attention, POIs, and per-tool wear.
 - Rebuild derived caches from authoritative chunk/entity state after load.
 - Keep old saves readable and verify save/load round trips.
 - Bring player-facing playtest instructions into line with actual Survival availability.
@@ -81,6 +82,8 @@ multiple existing systems serve the same fantasy, while keeping each milestone p
 - Keep the existing manual crafting path available; automation is optional leverage.
 - Add a bluestone charge loop with shimmerrock as the first practical consumer; choose
   the storage form to fit existing metadata, lighting, and save systems.
+- Make tool durability a meaningful, persisted resource cost rather than leaving the
+  current inventory durability stub inert.
 
 ### 3. Let settlements become part of the world
 
@@ -91,12 +94,19 @@ multiple existing systems serve the same fantasy, while keeping each milestone p
 - Make settlers recognize useful places and contribute with existing build/craft/gather
   behaviors before inventing a parallel NPC quest system.
 
-### 4. Expand outward and downward
+### 4. Finish the physical world
+
+- Falling sand/gravel should remain in the save while airborne, then settle into the
+  authoritative chunk grid on landing.
+- Keep scheduled fluid, growth, decay and torch events bounded and coherent across unloads.
+- Repair explicit TODOs or player-facing controls that silently fail rather than leaving
+  placeholder behavior in the alternate build.
+
+### 5. Expand outward and downward
 
 - Give deep and sky layers discoveries that improve the frontier, not just new scenery.
 - Make rare landmarks and terrain eras rewarding to reach and useful to revisit.
-- Only revive the parked bluestone energy idea if the other systems create a clear need
-  for stored power.
+- Use rare landmarks and terrain eras to reward deeper investment in the frontier.
 
 The roadmap can grow further. Scope is intentionally broad, but additions must connect
 to the world's existing simulation and remain independently testable.
