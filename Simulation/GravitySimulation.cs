@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace Cubuild
 {
@@ -48,6 +49,9 @@ namespace Cubuild
         // (speed 0, position snapped to the landing cell) so the renderer keeps drawing it.
         private readonly List<FallingBlockData> _falling = new();
         private readonly List<float> _fallSpeeds = new();
+        // Original cells remain empty while their block is in flight. Keeping this identity
+        // makes save snapshots self-contained even after a fall crosses chunk boundaries.
+        private readonly List<(int x, int y, int z)> _sourceCells = new();
         // For each falling entry: mesh-wait state, or null if still falling. When non-null the
         // block has landed and we hold it until chunk.MeshVersion exceeds the snapshot.
         private readonly List<(ChunkCoordinates coords, int version)?> _meshWait = new();
@@ -120,11 +124,13 @@ namespace Cubuild
             int top = y;
             while (top < _worldTopY)
             {
-                if (!_manager.TryGetLoadedBlock(x, top, z, out var upId) || !BlockRegistry.IsGravity(upId)) break;
+                if (!_manager.TryGetLoadedBlockAndMeta(x, top, z, out var upId, out var upMeta)
+                    || !BlockRegistry.IsGravity(upId)) break;
                 if (!_manager.TrySetBlockLoadedOnly(x, top, z, BlockRegistry.AirId, 0)) break;
-                _falling.Add(new FallingBlockData(upId, x + 0f, top, z + 0f));
+                _falling.Add(new FallingBlockData(upId, x + 0f, top, z + 0f, upMeta));
                 _fallSpeeds.Add(0f);
                 _meshWait.Add(null);
+                _sourceCells.Add((x, top, z));
                 top++;
             }
 
@@ -202,11 +208,19 @@ namespace Cubuild
                         // Landed. If the landing cell is already occupied (another block settled
                         // there this frame), push up onto it so columns restack.
                         int finalY = cellY;
-                        if (_manager.TryGetLoadedBlock(floorX, finalY, floorZ, out var occ) && IsSupport(occ))
+                        while (_manager.TryGetLoadedBlock(floorX, finalY, floorZ, out var occ) && IsSupport(occ))
                         {
-                            finalY = cellY + 1;
+                            finalY++;
                         }
-                        _manager.TrySetBlockLoadedOnly(floorX, finalY, floorZ, f.BlockId, 0);
+                        // A neighboring vertical section can expose support while the landing
+                        // cell itself is still unloaded. Keep the entity alive and retry rather
+                        // than dropping it or forcing generation of that chunk.
+                        if (!_manager.TrySetBlockLoadedOnly(floorX, finalY, floorZ, f.BlockId, f.Meta))
+                        {
+                            newY = f.Y;
+                            remaining = 0f;
+                            break;
+                        }
                         _tickScheduler.OnBlockChanged(floorX, finalY, floorZ);
 
                         // Request a PRIORITY remesh and keep this cube rendered until it lands.
@@ -216,7 +230,7 @@ namespace Cubuild
                         _meshScheduler.RequestImmediateRemesh(coords);
 
                         // Snap to the landing cell and hold until the chunk's mesh refreshes.
-                        _falling[i] = new FallingBlockData(f.BlockId, floorX, finalY, floorZ);
+                        _falling[i] = new FallingBlockData(f.BlockId, floorX, finalY, floorZ, f.Meta);
                         _fallSpeeds[i] = 0f;
                         _meshWait[i] = (coords, before);
                         landed = true;
@@ -226,9 +240,61 @@ namespace Cubuild
 
                 if (!landed)
                 {
-                    _falling[i] = new FallingBlockData(f.BlockId, f.X, newY, f.Z);
+                    _falling[i] = new FallingBlockData(f.BlockId, f.X, newY, f.Z, f.Meta);
                     i++;
                 }
+            }
+        }
+
+        /// <summary>Capture moving blocks for a world save. Landed blocks waiting for a mesh are
+        /// intentionally excluded: their block and metadata are already in the chunk snapshot.</summary>
+        public List<SavedFallingBlock> CaptureFallingBlocks()
+        {
+            var saved = new List<SavedFallingBlock>(_falling.Count);
+            for (int i = 0; i < _falling.Count; i++)
+            {
+                if (_meshWait[i] != null) continue;
+                var block = _falling[i];
+                var source = _sourceCells[i];
+                saved.Add(new SavedFallingBlock
+                {
+                    BlockId = block.BlockId,
+                    Meta = block.Meta,
+                    X = block.X,
+                    Y = block.Y,
+                    Z = block.Z,
+                    Velocity = _fallSpeeds[i],
+                    SourceX = source.x,
+                    SourceY = source.y,
+                    SourceZ = source.z,
+                });
+            }
+            return saved;
+        }
+
+        /// <summary>Restore moving blocks after saved chunk state has been applied. This only
+        /// rebuilds simulation entries; it never creates chunks. Existing landed/waiting entries
+        /// are discarded because the loaded chunk state is authoritative for those blocks.</summary>
+        public void RestoreFallingBlocks(IEnumerable<SavedFallingBlock> blocks)
+        {
+            _falling.Clear();
+            _fallSpeeds.Clear();
+            _meshWait.Clear();
+            _sourceCells.Clear();
+            if (blocks == null) return;
+
+            foreach (var saved in blocks)
+            {
+                if (saved.BlockId <= 0 || saved.BlockId >= BlockRegistry.Count
+                    || !BlockRegistry.IsGravity(saved.BlockId)
+                    || !double.IsFinite(saved.X) || !double.IsFinite(saved.Y) || !double.IsFinite(saved.Z)
+                    || !float.IsFinite(saved.Velocity) || saved.Velocity < 0f || saved.Velocity > MaxFallSpeed)
+                    throw new InvalidDataException("Invalid falling block state in world save.");
+
+                _falling.Add(new FallingBlockData(saved.BlockId, saved.X, saved.Y, saved.Z, saved.Meta));
+                _fallSpeeds.Add(saved.Velocity);
+                _meshWait.Add(null);
+                _sourceCells.Add((saved.SourceX, saved.SourceY, saved.SourceZ));
             }
         }
 
@@ -266,9 +332,11 @@ namespace Cubuild
             _falling[i] = _falling[last];
             _fallSpeeds[i] = _fallSpeeds[last];
             _meshWait[i] = _meshWait[last];
+            _sourceCells[i] = _sourceCells[last];
             _falling.RemoveAt(last);
             _fallSpeeds.RemoveAt(last);
             _meshWait.RemoveAt(last);
+            _sourceCells.RemoveAt(last);
         }
 
         private bool HasSupportBelow(int x, int y, int z)

@@ -6,7 +6,7 @@ namespace Cubuild
 {
     public sealed partial class Program
     {
-        /// <summary>Headless round-trip check for the v28 save payload. Run with
+        /// <summary>Headless round-trip check for the v29 save payload. Run with
         /// <c>--save-selftest</c>; writes save_selftest_result.txt next to the exe.</summary>
         private static void RunSaveSelfTest()
         {
@@ -36,6 +36,7 @@ namespace Cubuild
                 int wornPick = ItemRegistry.GetId("flint_pickaxe");
                 RunToolDurabilityInventoryChecks(wornPick);
                 RunSmelterStationChecks();
+                RunGravityRestoreChecks();
                 save.Hotbar[2] = wornPick;
                 save.HotbarCounts[2] = 1;
                 save.HotbarDamage[2] = 17;
@@ -89,6 +90,12 @@ namespace Cubuild
                     FuelItemId = ItemRegistry.GetId("coal"), FuelCount = 4,
                     ActiveFuelId = ItemRegistry.GetId("coal"), BurnTime = 6.25f, Progress = 0.9f,
                 });
+                save.FallingBlocks.Add(new SavedFallingBlock
+                {
+                    BlockId = BlockRegistry.GetId("sand"), Meta = 7,
+                    X = -4, Y = 87.375, Z = 12, Velocity = 11.5f,
+                    SourceX = -4, SourceY = 91, SourceZ = 12,
+                });
                 save.Mobs.Add(new SavedMob
                 {
                     Type = "cart", X = 1, Y = 2, Z = 3, Yaw = 0.5f,
@@ -140,6 +147,7 @@ namespace Cubuild
                 if (loaded.SchedulerPending.Count != save.SchedulerPending.Count) throw new Exception("scheduler count");
                 if (loaded.DroppedItems.Count != save.DroppedItems.Count) throw new Exception("drop count");
                 if (loaded.SmelterStations.Count != save.SmelterStations.Count) throw new Exception("smelter station count");
+                if (loaded.FallingBlocks.Count != save.FallingBlocks.Count) throw new Exception("falling block count");
                 for (int i = 0; i < save.SmelterStations.Count; i++)
                 {
                     var expected = save.SmelterStations[i];
@@ -152,6 +160,17 @@ namespace Cubuild
                         || actual.ActiveFuelId != expected.ActiveFuelId || actual.BurnTime != expected.BurnTime
                         || actual.Progress != expected.Progress)
                         throw new Exception("smelter station state " + i);
+                }
+                for (int i = 0; i < save.FallingBlocks.Count; i++)
+                {
+                    var expected = save.FallingBlocks[i];
+                    var actual = loaded.FallingBlocks[i];
+                    if (actual.BlockId != expected.BlockId || actual.Meta != expected.Meta
+                        || actual.X != expected.X || actual.Y != expected.Y || actual.Z != expected.Z
+                        || actual.Velocity != expected.Velocity
+                        || actual.SourceX != expected.SourceX || actual.SourceY != expected.SourceY
+                        || actual.SourceZ != expected.SourceZ)
+                        throw new Exception("falling block state " + i);
                 }
                 if (loaded.DroppedItems[0].ItemId != save.DroppedItems[0].ItemId) throw new Exception("drop item");
                 if (loaded.DroppedItems[0].Age != save.DroppedItems[0].Age) throw new Exception("drop age");
@@ -184,6 +203,44 @@ namespace Cubuild
             {
                 try { File.WriteAllText(resultPath, "FAIL\n" + ex); } catch { }
             }
+        }
+
+        private static void RunGravityRestoreChecks()
+        {
+            using var world = new GameWorld(5678, "GravitySaveSelfTest", 0, 1);
+            const int x = 3, y = 80, z = 3;
+            world.Chunks.GetOrCreateChunkForWorldPosition(x, y, z);
+            int sandId = BlockRegistry.GetId("sand");
+            int stoneId = BlockRegistry.GetId("stone");
+            if (!world.Chunks.TrySetBlockLoadedOnly(x, y - 1, z, stoneId, 0)
+                || !world.Chunks.TrySetBlockLoadedOnly(x, y, z, BlockRegistry.AirId, 0))
+                throw new Exception("gravity selftest chunk setup");
+
+            var saved = new SavedFallingBlock
+            {
+                BlockId = sandId, Meta = 7,
+                X = x, Y = y + 0.5, Z = z, Velocity = 0f,
+                SourceX = x, SourceY = y + 1, SourceZ = z,
+            };
+            world.BlockTicks.Gravity.RestoreFallingBlocks(new[] { saved });
+            var captured = world.BlockTicks.Gravity.CaptureFallingBlocks();
+            if (captured.Count != 1 || captured[0].BlockId != sandId || captured[0].Meta != 7
+                || captured[0].Y != saved.Y || captured[0].Velocity != saved.Velocity)
+                throw new Exception("gravity restore/capture state");
+
+            world.BlockTicks.Gravity.UpdateFalling(0.1f);
+            if (!world.Chunks.TryGetLoadedBlockAndMeta(x, y, z, out int landedId, out byte landedMeta)
+                || landedId != sandId || landedMeta != 7)
+                throw new Exception("gravity restored block landing");
+            if (world.BlockTicks.Gravity.CaptureFallingBlocks().Count != 0)
+                throw new Exception("settled mesh-wait block included in save");
+
+            world.BlockTicks.Gravity.UpdateFalling(0f);
+            world.BlockTicks.Gravity.UpdateFalling(0.1f);
+            if (world.BlockTicks.Gravity.FallingBlocks.Count != 0
+                || !world.Chunks.TryGetLoadedBlockAndMeta(x, y, z, out landedId, out landedMeta)
+                || landedId != sandId || landedMeta != 7)
+                throw new Exception("gravity block landed more than once");
         }
 
         private static InventorySlot[] CreateCargoFixture(int toolId)

@@ -129,6 +129,17 @@ namespace Cubuild
         public float BurnTime, Progress;
     }
 
+    /// <summary>v29: one moving gravity block. Settled blocks waiting for a mesh are already
+    /// present in the saved chunk and are not represented here.</summary>
+    public sealed class SavedFallingBlock
+    {
+        public int BlockId;
+        public byte Meta;
+        public double X, Y, Z;
+        public float Velocity;
+        public int SourceX, SourceY, SourceZ;
+    }
+
     /// <summary>
     /// One world save: header (name/seed), player state, modified chunks (full arrays or v13
     /// sparse deltas), and mob state. Serialized to a Deflate-compressed .cubuild file.
@@ -136,7 +147,7 @@ namespace Cubuild
     public sealed class WorldSave
     {
         public const string Magic = "CUBW";
-        public const int Version = 28;
+        public const int Version = 29;
         /// <summary>Binary version read from disk; new/in-memory saves use the current version.</summary>
         public int FileVersion = Version;
         /// <summary>v24 custom-content manifest version (v21-v23 used 1, 2, or 3).</summary>
@@ -165,9 +176,13 @@ namespace Cubuild
         public List<SavedDroppedItem> DroppedItems = new();
         /// <summary>v28 trailing extension: persistent kiln/forge station state.</summary>
         public List<SavedSmelterStation> SmelterStations = new();
+        /// <summary>v29 trailing extension: blocks currently removed from the grid and falling.</summary>
+        public List<SavedFallingBlock> FallingBlocks = new();
 
         private const int SmelterExtensionMagic = 0x31544D53; // "SMT1"
         private const int SmelterExtensionVersion = 1;
+        private const int FallingExtensionMagic = 0x314C4146; // "FAL1"
+        private const int FallingExtensionVersion = 1;
 
         public string Name = "World 1";
         /// <summary>Runtime-only save-file key (the path may differ from Name after a rename).</summary>
@@ -576,6 +591,23 @@ namespace Cubuild
                     w.Write(station.ActiveFuelId);
                     w.Write(station.BurnTime);
                     w.Write(station.Progress);
+                }
+                // v29: preserve active falling entities after the v28 extension. Landed blocks
+                // awaiting remesh are omitted because their cell is already in the chunk payload.
+                w.Write(FallingExtensionMagic);
+                w.Write(FallingExtensionVersion);
+                w.Write(FallingBlocks.Count);
+                foreach (var falling in FallingBlocks)
+                {
+                    w.Write(falling.BlockId);
+                    w.Write(falling.Meta);
+                    w.Write(falling.X);
+                    w.Write(falling.Y);
+                    w.Write(falling.Z);
+                    w.Write(falling.Velocity);
+                    w.Write(falling.SourceX);
+                    w.Write(falling.SourceY);
+                    w.Write(falling.SourceZ);
                 }
                 w.Flush();
             }
@@ -1140,6 +1172,45 @@ namespace Cubuild
                             throw new InvalidDataException("Duplicate kiln/forge coordinate in v28 world save.");
                         ValidateSavedSmelterStation(station);
                         save.SmelterStations.Add(station);
+                    }
+                }
+                if (version >= 29)
+                {
+                    if (reader.ReadInt32() != FallingExtensionMagic)
+                        throw new InvalidDataException("Missing v29 falling-block save extension.");
+                    int extensionVersion = reader.ReadInt32();
+                    if (extensionVersion != FallingExtensionVersion)
+                        throw new InvalidDataException($"Unsupported falling-block save extension version {extensionVersion}.");
+                    int fallingCount = reader.ReadInt32();
+                    if (fallingCount < 0 || fallingCount > 1_000_000)
+                        throw new InvalidDataException("Invalid falling-block count in v29 world save.");
+                    var seenSources = new HashSet<(int X, int Y, int Z)>();
+                    for (int i = 0; i < fallingCount; i++)
+                    {
+                        var falling = new SavedFallingBlock
+                        {
+                            BlockId = reader.ReadInt32(),
+                            Meta = reader.ReadByte(),
+                            X = reader.ReadDouble(),
+                            Y = reader.ReadDouble(),
+                            Z = reader.ReadDouble(),
+                            Velocity = reader.ReadSingle(),
+                            SourceX = reader.ReadInt32(),
+                            SourceY = reader.ReadInt32(),
+                            SourceZ = reader.ReadInt32(),
+                        };
+                        if (falling.BlockId <= 0 || falling.BlockId > byte.MaxValue
+                            || !double.IsFinite(falling.X) || !double.IsFinite(falling.Y) || !double.IsFinite(falling.Z)
+                            || falling.X < int.MinValue || falling.X >= int.MaxValue
+                            || falling.Y < int.MinValue || falling.Y >= int.MaxValue
+                            || falling.Z < int.MinValue || falling.Z >= int.MaxValue
+                            || falling.X != Math.Truncate(falling.X) || falling.Z != Math.Truncate(falling.Z)
+                            || !float.IsFinite(falling.Velocity) || falling.Velocity < 0f || falling.Velocity > 32f
+                            || falling.SourceY < ChunkManager.DeepOriginY
+                            || falling.SourceY >= ChunkManager.SkyOriginY + ChunkManager.SkyHeight
+                            || !seenSources.Add((falling.SourceX, falling.SourceY, falling.SourceZ)))
+                            throw new InvalidDataException("Invalid or duplicate falling-block state in v29 world save.");
+                        save.FallingBlocks.Add(falling);
                     }
                 }
                 return save;

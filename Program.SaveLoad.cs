@@ -120,6 +120,7 @@ namespace Cubuild
                 BombFuses = world.CaptureBombFuses(),
                 BombProjectiles = world.CaptureBombProjectiles(),
                 SmelterStations = world.CaptureSmelterStations(),
+                FallingBlocks = world.BlockTicks.Gravity.CaptureFallingBlocks(),
                 Bag = new InventorySlot[40],
                 LinkedPositiveXWorld = world.LinkedPositiveXWorld,
                 LinkedNegativeXWorld = world.LinkedNegativeXWorld,
@@ -243,7 +244,8 @@ namespace Cubuild
                 || expected.SapTorchTimers.Count != actual.SapTorchTimers.Count
                 || expected.BombFuses.Count != actual.BombFuses.Count
                 || expected.BombProjectiles.Count != actual.BombProjectiles.Count
-                || expected.SmelterStations.Count != actual.SmelterStations.Count) return false;
+                || expected.SmelterStations.Count != actual.SmelterStations.Count
+                || expected.FallingBlocks.Count != actual.FallingBlocks.Count) return false;
             for (int i = 0; i < expected.Bag.Length; i++)
                 if (expected.Bag[i].ItemId != actual.Bag[i].ItemId || expected.Bag[i].Count != actual.Bag[i].Count
                     || expected.Bag[i].Damage != actual.Bag[i].Damage) return false;
@@ -360,6 +362,15 @@ namespace Cubuild
                     || a.OutputItemId != b.OutputItemId || a.OutputCount != b.OutputCount
                     || a.ActiveFuelId != b.ActiveFuelId || a.BurnTime != b.BurnTime
                     || a.Progress != b.Progress) return false;
+            }
+            for (int i = 0; i < expected.FallingBlocks.Count; i++)
+            {
+                var a = expected.FallingBlocks[i];
+                var b = actual.FallingBlocks[i];
+                if (a.BlockId != b.BlockId || a.Meta != b.Meta
+                    || a.X != b.X || a.Y != b.Y || a.Z != b.Z || a.Velocity != b.Velocity
+                    || a.SourceX != b.SourceX || a.SourceY != b.SourceY || a.SourceZ != b.SourceZ)
+                    return false;
             }
             return true;
         }
@@ -485,6 +496,10 @@ namespace Cubuild
                 else
                     world.Chunks.ApplySavedChunk(c.Layer, c.X, c.Z, c.SectionY, c.Blocks, c.Meta);
             }
+            // Chunk state must be authoritative before entity restoration so a landed block
+            // waiting for its old mesh is represented only by its saved chunk cell.
+            if (save.FileVersion >= 29)
+                world.BlockTicks.Gravity.RestoreFallingBlocks(save.FallingBlocks);
             world.PlayerPosition = new Point3D(save.PlayerX, save.PlayerY, save.PlayerZ);
             world.PlayerYaw = save.Yaw;
             world.PlayerPitch = save.Pitch;
@@ -723,6 +738,12 @@ namespace Cubuild
                 station.FuelItemId = Remap(station.FuelItemId);
                 station.OutputItemId = Remap(station.OutputItemId);
                 station.ActiveFuelId = Remap(station.ActiveFuelId);
+            }
+            foreach (var falling in save.FallingBlocks)
+            {
+                if (falling.BlockId < 0 || falling.BlockId > byte.MaxValue)
+                    throw new IOException($"This world contains falling block ID {falling.BlockId}, which cannot be safely remapped.");
+                falling.BlockId = Remap((byte)falling.BlockId);
             }
         }
 
