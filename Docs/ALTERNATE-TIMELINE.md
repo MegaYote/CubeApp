@@ -58,13 +58,46 @@ claim or a sudden scripted event.
   revisiting those ideas.
 - Hunger remains deferred; food currently restores health only.
 
-## Current branch focus
+## Alternate-timeline arc
 
-The branch is intentionally free to evolve beyond one vertical slice. The first effort
-is to deepen and connect existing foundations—persistent territory, chunk attention,
-points of interest, block ticks, settlers, transport, and survival progression—then
-use playtests to decide which new world behavior earns its complexity. The roadmap is
-living; a feature is not accepted just because it sounds ambitious.
+This branch is not capped at one vertical slice. The work should progressively make
+multiple existing systems serve the same fantasy, while keeping each milestone playable.
+
+### 1. Make the world reliably remember
+
+- Persist logically persistent state: train couplings and momentum, station contents and
+  work-in-progress, pending ecology ticks, ground items, territory, attention, POIs.
+- Rebuild derived caches from authoritative chunk/entity state after load.
+- Keep old saves readable and verify save/load round trips.
+- Bring player-facing playtest instructions into line with actual Survival availability.
+
+### 2. Give infrastructure a reason to exist
+
+- Make the ore cart a real logistics tool: load resources, haul them to a station, unload
+  them into processing without manually walking every stack.
+- Preserve linked locomotives/carts through save/load so a rail line is infrastructure,
+  not a temporary ride.
+- Make kiln/forge processing compatible with transport and station workflows.
+- Keep the existing manual crafting path available; automation is optional leverage.
+
+### 3. Let settlements become part of the world
+
+- Use internal territory, attention, POI and Steve refuge/project memory to recognize
+  where the player and settlers have actually established themselves.
+- Let existing hostile ecology respond gradually and legibly to activity, without fixed
+  escalating wave schedules or the parked Howler.
+- Make settlers recognize useful places and contribute with existing build/craft/gather
+  behaviors before inventing a parallel NPC quest system.
+
+### 4. Expand outward and downward
+
+- Give deep and sky layers discoveries that improve the frontier, not just new scenery.
+- Make rare landmarks and terrain eras rewarding to reach and useful to revisit.
+- Only revive the parked bluestone energy idea if the other systems create a clear need
+  for stored power.
+
+The roadmap can grow further. Scope is intentionally broad, but additions must connect
+to the world's existing simulation and remain independently testable.
 
 ## Parking lot
 
