@@ -7,9 +7,22 @@ namespace Cubuild
         private static void RunHowlerSelfTest()
         {
             var alarmCategory = SpawnTable.LoadDefault().Find(category => category.Id == "alarm");
-            if (alarmCategory == null || alarmCategory.MaxTotal != 3 || alarmCategory.MaxPerChunk != 1
+            if (alarmCategory == null || alarmCategory.MaxTotal != 1 || alarmCategory.MaxPerType != 1
+                || alarmCategory.MaxPerChunk != 1 || alarmCategory.SpawnInterval != 60.0
+                || alarmCategory.YMode != SpawnYMode.Surface
                 || alarmCategory.Rules.Count != 1 || alarmCategory.Rules[0].MobId != "howler")
                 throw new Exception("Howler natural-spawn category is missing or its caps changed.");
+
+            if (HowlerSpawnPolicy.CanSpawn(null, 0, 0f))
+                throw new Exception("Howler spawned without an available hotspot.");
+            if (HowlerSpawnPolicy.IsEstablishedHotspot(HowlerSpawnPolicy.HotspotHeatThreshold - 0.01)
+                || !HowlerSpawnPolicy.IsEstablishedHotspot(HowlerSpawnPolicy.HotspotHeatThreshold))
+                throw new Exception("Howler hotspot heat threshold is not enforced.");
+            var eligibleHotspot = new Point3D(0, 64, 0);
+            if (HowlerSpawnPolicy.CanSpawn(eligibleHotspot, 1, 0f)
+                || HowlerSpawnPolicy.CanSpawn(eligibleHotspot, 0, 1f)
+                || !HowlerSpawnPolicy.CanSpawn(eligibleHotspot, 0, 0f))
+                throw new Exception("Howler active-count or global-cooldown gate failed.");
 
             var machine = new HowlerStateMachine();
             machine.Update(0.1f, hasTarget: true, targetDistance: 12.0, interrupted: false);
@@ -41,7 +54,7 @@ namespace Cubuild
             if (lostTarget.State != HowlerState.Idle)
                 throw new Exception("Losing the activity target did not cancel wind-up.");
 
-            Console.WriteLine("Howler self-test passed (wind-up, interruption, retry, cooldown, target loss).");
+            Console.WriteLine("Howler self-test passed (hotspot gating, threshold, active cap, global cooldown, wind-up, interruption, retry, target loss).");
         }
     }
 }

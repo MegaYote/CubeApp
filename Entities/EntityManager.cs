@@ -32,6 +32,7 @@ namespace Cubuild
         private readonly System.Diagnostics.Stopwatch _entityWatch = new();
         private Func<Point3D, Point3D?>? _howlerTargetSource;
         private float _howlerPackCooldown;
+        private float _howlerGlobalCooldown;
         public float LastUpdateMs { get; private set; }
         public float MobUpdateMs { get; private set; }
         public float SeparationMs { get; private set; }
@@ -148,8 +149,8 @@ namespace Cubuild
 
             var alarm = new SpawnCategory
             {
-                Id = "alarm", MaxTotal = 3, MaxPerType = 3, MaxPerChunk = 1,
-                YMode = SpawnYMode.DepthBias, LightGate = SpawnLightGate.Dark, SpawnInterval = 2.0,
+                Id = "alarm", MaxTotal = 1, MaxPerType = 1, MaxPerChunk = 1,
+                YMode = SpawnYMode.Surface, LightGate = SpawnLightGate.Dark, SpawnInterval = 60.0,
             };
             alarm.Rules.Add(new MobSpawnRule { MobId = "howler", Weight = 1, PackMin = 1, PackMax = 1, MinY = 8, MaxY = 119 });
 
@@ -280,6 +281,11 @@ namespace Cubuild
         /// <summary>Creates a mob exactly at the given position (used by the natural spawner).</summary>
         public bool AddMobAt(string mobId, Point3D position, float yaw)
         {
+            bool isHowler = string.Equals(mobId, "howler", StringComparison.OrdinalIgnoreCase);
+            if (isHowler && !HowlerSpawnPolicy.CanSpawn(
+                _howlerTargetSource?.Invoke(position), CountActiveHowlers(), _howlerGlobalCooldown))
+                return false;
+
             MobEntity? mob = null;
             if (mobId == "duck")
                 mob = new Duck(position, yaw);
@@ -322,6 +328,7 @@ namespace Cubuild
                 mob.SkylightSource = _skylightSubtractedFn;
                 if (mob is HowlerEntity howler) ConfigureHowler(howler);
                 _mobs.Add(mob);
+                if (isHowler) _howlerGlobalCooldown = HowlerSpawnPolicy.GlobalCooldownSeconds;
                 return true;
             }
             return false;
@@ -336,6 +343,7 @@ namespace Cubuild
         private void HandleHowlerScream(Point3D howlerPosition, Point3D activityTarget)
         {
             HowlerScreamed?.Invoke(howlerPosition);
+            _howlerGlobalCooldown = Math.Max(_howlerGlobalCooldown, HowlerSpawnPolicy.GlobalCooldownSeconds);
             if (_howlerPackCooldown > 0f || _skylightSubtractedFn == null
                 || !_typeCategory.TryGetValue("zombie", out var category)) return;
 
@@ -390,6 +398,58 @@ namespace Cubuild
 
         public void Update(float deltaSeconds) => Update(deltaSeconds, new Point3D(0, 0, 0), false, true);
 
+        private int CountActiveHowlers()
+        {
+            int count = 0;
+            foreach (var renderable in _mobs)
+                if (renderable is HowlerEntity howler && !howler.IsDead && !howler.Removed)
+                    count++;
+            return count;
+        }
+
+        /// <summary>Attempts a ground-level spawn on the loaded perimeter of an established hotspot.</summary>
+        private bool TrySpawnHowler(SpawnCategory category, Point3D playerPosition, int skylight)
+        {
+            Point3D? hotspot = _howlerTargetSource?.Invoke(playerPosition);
+            if (!hotspot.HasValue || !HowlerSpawnPolicy.CanSpawn(hotspot, CountActiveHowlers(), _howlerGlobalCooldown)) return false;
+            Point3D hotspotPosition = hotspot.Value;
+
+            MobSpawnRule? rule = category.Rules.Find(r => string.Equals(r.MobId, "howler", StringComparison.OrdinalIgnoreCase));
+            if (rule == null) return false;
+
+            for (int attempt = 0; attempt < 64; attempt++)
+            {
+                double angle = _rand.NextDouble() * Math.PI * 2.0;
+                double radius = 24.0 + _rand.NextDouble() * 12.0;
+                int x = (int)Math.Floor(hotspotPosition.X + Math.Cos(angle) * radius);
+                int z = (int)Math.Floor(hotspotPosition.Z + Math.Sin(angle) * radius);
+                double dx = x + 0.5 - playerPosition.X;
+                double dz = z + 0.5 - playerPosition.Z;
+                double playerDistanceSq = dx * dx + dz * dz;
+                if (playerDistanceSq < 32.0 * 32.0 || playerDistanceSq > 128.0 * 128.0) continue;
+
+                int chunkX = (int)Math.Floor(x / 16.0);
+                int chunkZ = (int)Math.Floor(z / 16.0);
+                if (!_chunkManager.TryGetLoadedChunk(new ChunkCoordinates(ChunkManager.GroundLayer, chunkX, chunkZ), out _)
+                    || CountMobsInChunkColumn(chunkX, chunkZ, category) >= category.MaxPerChunk)
+                    continue;
+
+                int groundY = SurfaceY(_chunkManager, x, z);
+                if (groundY < 0 || (rule.MinY.HasValue && groundY + 1 < rule.MinY.Value)
+                    || (rule.MaxY.HasValue && groundY + 1 > rule.MaxY.Value)
+                    || _chunkManager.GetBlockAt(x, groundY + 1, z) != BlockRegistry.AirId
+                    || _chunkManager.GetBlockAt(x, groundY + 2, z) != BlockRegistry.AirId)
+                    continue;
+
+                int light = _chunkManager.GetSpawnLight(x, groundY + 1, z, skylight);
+                if (category.LightGate == SpawnLightGate.Dark && light > _rand.Next(8)) continue;
+                if (AddMobAt("howler", new Point3D(x + 0.5, groundY + 1.0, z + 0.5),
+                    (float)(_rand.NextDouble() * Math.PI * 2.0)))
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Set by the owning world so hostile mobs can damage the local player. Receives the
         /// attack damage and the death cause to record if the hit is lethal. Null = attacks on the
@@ -426,6 +486,7 @@ namespace Cubuild
         {
             _entityWatch.Restart();
             _howlerPackCooldown = Math.Max(0f, _howlerPackCooldown - Math.Max(0f, deltaSeconds));
+            _howlerGlobalCooldown = Math.Max(0f, _howlerGlobalCooldown - Math.Max(0f, deltaSeconds));
 
             // Vehicles do not run the ordinary death animation. Remove any vehicle that was
             // marked dead/removed by another damage source before chunk streaming can snapshot it.
@@ -570,6 +631,12 @@ namespace Cubuild
                     _spawnAccumulators[spawner] += deltaSeconds;
                     if (_spawnAccumulators[spawner] < spawner.SpawnInterval) continue;
                     _spawnAccumulators[spawner] = 0;
+
+                    if (string.Equals(spawner.Category.Id, "alarm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        TrySpawnHowler(spawner.Category, playerPosition, skylight);
+                        continue;
+                    }
 
                     Func<int, int, int, int>? lightProbe = null;
                     if (spawner.Category.LightGate != SpawnLightGate.Any && _skylightSubtractedFn != null)

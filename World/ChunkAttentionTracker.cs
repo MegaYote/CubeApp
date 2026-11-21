@@ -4,14 +4,12 @@ using System.Collections.Generic;
 namespace Cubuild
 {
     /// <summary>
-    /// INTERNAL TRACKER — no gameplay reads this yet.
+    /// Per-chunk-column activity heat used by recent-world-memory gameplay.
     ///
     /// Per-chunk-column "attention" heat. Player presence trickles heat into the chunk they're
     /// standing in; block edits add a burst. Heat decays exponentially with a 10-minute half-life,
     /// so the map remembers where activity happened recently without growing forever.
     ///
-    /// This is the raw material for future "the world notices your base" systems: raid targeting,
-    /// mob pressure, Steve reactions, etc.
     /// </summary>
     public sealed class ChunkAttentionTracker
     {

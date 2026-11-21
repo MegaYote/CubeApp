@@ -69,7 +69,7 @@ namespace Cubuild
         /// </summary>
         public PlayerTerritoryTracker Territory { get; } = new();
 
-        /// <summary>INTERNAL, non-gameplay: per-chunk activity heat. Nothing reads this yet.</summary>
+        /// <summary>Per-chunk activity heat, including the established hotspots that attract Howlers.</summary>
         public ChunkAttentionTracker Attention { get; } = new();
 
         /// <summary>INTERNAL, non-gameplay: where the player-relevant blocks were placed.
@@ -91,7 +91,7 @@ namespace Cubuild
         {
             foreach (var entry in Attention.HottestChunks(64))
             {
-                if (entry.Score < 2.5) break;
+                if (!HowlerSpawnPolicy.IsEstablishedHotspot(entry.Score)) break;
                 double x = entry.Chunk.X * ChunkAttentionTracker.ChunkSize + ChunkAttentionTracker.ChunkSize * 0.5;
                 double z = entry.Chunk.Z * ChunkAttentionTracker.ChunkSize + ChunkAttentionTracker.ChunkSize * 0.5;
                 double dx = x - from.X, dz = z - from.Z;

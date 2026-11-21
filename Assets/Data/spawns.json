@@ -77,12 +77,12 @@
     },
     {
       "id": "alarm",
-      "maxTotal": 3,
-      "maxPerType": 3,
+      "maxTotal": 1,
+      "maxPerType": 1,
       "maxPerChunk": 1,
-      "yMode": "depthBias",
+      "yMode": "surface",
       "lightGate": "dark",
-      "spawnInterval": 2.0,
+      "spawnInterval": 60.0,
       "entries": [
         {
           "mobId": "howler",
