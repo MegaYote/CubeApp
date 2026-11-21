@@ -43,7 +43,7 @@ namespace Cubuild
             get => World?.Mesher?.NeedsMeshUpdate ?? true;
             set { if (value && World?.Mesher != null) World.Mesher.NeedsMeshUpdate = true; }
         }
-        private string baseTitle = "Cubuild";
+        private string baseTitle = "Cubuild — The Living Frontier [Alternate Timeline]";
         private bool showFps;
         private int frameCount;
         // Reusable per-frame entity render list (avoids one List allocation every frame).
