@@ -28,12 +28,12 @@ Run against the branch build only. Save data must resolve to
 - [ ] Completed scream respects pack throttle, darkness, loaded-chunk checks and zombie caps.
 - [ ] No assets/audio are assumed; placeholder model can be replaced without changing behavior.
 
-## Survival durability and world persistence (pending)
+## Survival durability and world persistence
 
 - [ ] Tool damage follows the item through hotbar, bag, cursor, crafting, quick-move and save/load.
 - [ ] Tool breaks cleanly at maximum damage; creative mode never wears tools.
-- [ ] Each placed kiln/forge retains its own input, fuel, output and progress after closing/reloading.
-- [ ] Active station processing pauses only when its world chunk is unloaded (unless deliberately changed).
+- [ ] Each placed kiln/forge retains independent input, fuel, output and progress after closing/reloading.
+- [ ] Active station processing pauses only when its world chunk is unloaded.
 - [ ] Falling sand/gravel saved in flight resumes and lands exactly once after reload.
 
 ## Logistics / polish (pending)

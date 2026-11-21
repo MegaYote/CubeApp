@@ -49,7 +49,7 @@ in active development; tool durability now works, while hunger and mob drops rem
 - Runtime logs: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\logs`.
 - Native fallback libraries: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\native`.
 
-World saves use the v27 format. Older saves are upgraded when saved by this build. Loading a world
+World saves use the v28 format. Older saves are upgraded when saved by this build. Loading a world
 automatically imports any custom blocks embedded in that save that are not installed yet. Share a
 world by sending its `.cubuild` file; the custom block definitions travel inside it.
 
@@ -68,7 +68,7 @@ Please include:
 
 - Multiplayer is unavailable; Survival is playable but unfinished.
 - Hunger and mob loot are not implemented yet; food still restores health only.
-- Kiln/forge inventory persistence is being completed; processing may not yet survive leaving or closing a station.
+- Each kiln/forge keeps its own input, fuel, output, and processing state; processing continues while its chunk is loaded.
 - The Howler uses a temporary zombie appearance and has no dedicated scream audio yet.
 - The bluestone/shimmerrock charge loop is experimental and still needs hands-on balance testing.
 - Chat and commands are unavailable.
