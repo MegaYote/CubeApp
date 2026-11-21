@@ -38,6 +38,9 @@ namespace Cubuild
         public readonly float SitAmount;
         public readonly float BodyPitch;
         public readonly float PitchAxisYaw;
+        /// <summary>Howler-only gameplay/animation state; neutral defaults for all other mobs.</summary>
+        public readonly HowlerState HowlerState;
+        public readonly float HowlerWindupProgress;
 
         public MobRenderData(
             string mobType,
@@ -59,7 +62,9 @@ namespace Cubuild
             float renderScale = 1f,
             float sitAmount = 0f,
             float bodyPitch = 0f,
-            float pitchAxisYaw = 0f)
+            float pitchAxisYaw = 0f,
+            HowlerState howlerState = HowlerState.Idle,
+            float howlerWindupProgress = 0f)
         {
             MobType = mobType;
             Position = position;
@@ -81,6 +86,8 @@ namespace Cubuild
             SitAmount = sitAmount;
             BodyPitch = bodyPitch;
             PitchAxisYaw = pitchAxisYaw;
+            HowlerState = howlerState;
+            HowlerWindupProgress = howlerWindupProgress;
         }
 
         /// <summary>
@@ -107,7 +114,9 @@ namespace Cubuild
                 mob.HeadPitchLocal,
                 mob.RenderScale,
                 bodyPitch: mob.BodyPitch,
-                pitchAxisYaw: mob.RenderYaw);
+                pitchAxisYaw: mob.RenderYaw,
+                howlerState: mob is IHowlerRenderable howler ? howler.HowlerState : HowlerState.Idle,
+                howlerWindupProgress: mob is IHowlerRenderable howlerProgress ? howlerProgress.HowlerWindupProgress : 0f);
         }
     }
 }

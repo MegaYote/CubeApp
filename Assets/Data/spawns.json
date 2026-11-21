@@ -74,6 +74,26 @@
           "maxY": 119
         }
       ]
+    },
+    {
+      "id": "alarm",
+      "maxTotal": 3,
+      "maxPerType": 3,
+      "maxPerChunk": 1,
+      "yMode": "depthBias",
+      "lightGate": "dark",
+      "spawnInterval": 2.0,
+      "entries": [
+        {
+          "mobId": "howler",
+          "weight": 1,
+          "packMin": 1,
+          "packMax": 1,
+          "biomes": ["*"],
+          "minY": 8,
+          "maxY": 119
+        }
+      ]
     }
   ]
 }

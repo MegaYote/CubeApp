@@ -57,6 +57,8 @@ namespace Cubuild
         public event Action? ChunkGenerated;
         /// <summary>Raised after a chunk is unloaded (renderer wants to free GPU buffers).</summary>
         public event Action<ChunkCoordinates>? ChunkUnloaded;
+        /// <summary>Raised when a Howler completes its scream; presentation may play a positional sound.</summary>
+        public event Action<Point3D>? HowlerScreamed;
 
         // ---- local player state ----
         public PlayerState LocalPlayer = new();
@@ -79,6 +81,38 @@ namespace Cubuild
         {
             PointsOfInterest.OnBlockChanged(x, y, z, blockId);
             Attention.AddEdit(x + 0.5, z + 0.5);
+        }
+
+        /// <summary>
+        /// Chooses the strongest recent activity hotspot that is loaded and within the Howler's
+        /// local navigation horizon. The tracker stores chunk-column heat, not player targets.
+        /// </summary>
+        private Point3D? FindHowlerActivityTarget(Point3D from)
+        {
+            foreach (var entry in Attention.HottestChunks(64))
+            {
+                if (entry.Score < 2.5) break;
+                double x = entry.Chunk.X * ChunkAttentionTracker.ChunkSize + ChunkAttentionTracker.ChunkSize * 0.5;
+                double z = entry.Chunk.Z * ChunkAttentionTracker.ChunkSize + ChunkAttentionTracker.ChunkSize * 0.5;
+                double dx = x - from.X, dz = z - from.Z;
+                if (dx * dx + dz * dz > 128.0 * 128.0) continue;
+                if (!Chunks.TryGetLoadedChunk(new ChunkCoordinates(ChunkManager.GroundLayer,
+                    entry.Chunk.X, entry.Chunk.Z), out _)) continue;
+                int cellX = (int)Math.Floor(x), cellZ = (int)Math.Floor(z);
+                int groundY = -1;
+                for (int y = 150; y >= 0; y--)
+                {
+                    int id = Chunks.GetBlockAt(cellX, y, cellZ);
+                    if (id != BlockRegistry.AirId && BlockRegistry.IsSolid(id) && BlockRegistry.IsOpaque(id))
+                    {
+                        groundY = y;
+                        break;
+                    }
+                }
+                if (groundY < 0) continue;
+                return new Point3D(cellX + 0.5, groundY + 1.0, cellZ + 0.5);
+            }
+            return null;
         }
 
         /// <summary>

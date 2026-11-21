@@ -331,6 +331,11 @@ namespace Cubuild
                     RunSaveSelfTest();
                     return;
                 }
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "--howler-selftest") >= 0)
+                {
+                    RunHowlerSelfTest();
+                    return;
+                }
                 int loadtestIndex = Array.IndexOf(Environment.GetCommandLineArgs(), "--save-loadtest");
                 if (loadtestIndex >= 0 && loadtestIndex + 1 < Environment.GetCommandLineArgs().Length)
                 {

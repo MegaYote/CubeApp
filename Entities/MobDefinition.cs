@@ -132,12 +132,30 @@ namespace Cubuild
                 _mobs[def.Id] = def;
                 Console.WriteLine($"Discovered mob: {def.DisplayName} ({def.ModelPath})");
             }
+            EnsureHowlerPlaceholder();
             IsDiscovered = _mobs.Count > 0;
         }
 
         public static void Register(MobDefinition mob)
         {
             _mobs[mob.Id] = mob;
+        }
+
+        /// <summary>
+        /// Registers the Howler's temporary generic appearance by reusing the zombie model and
+        /// texture. This is deliberately not an art asset: replace its model/texture paths when
+        /// the user-authored Howler assets are ready.
+        /// </summary>
+        public static void EnsureHowlerPlaceholder()
+        {
+            if (_mobs.ContainsKey("howler") || !_mobs.TryGetValue("zombie", out var zombie)) return;
+            _mobs["howler"] = new MobDefinition(
+                "howler", "Howler (placeholder: zombie model)", zombie.ModelPath, zombie.TexturePath,
+                width: 0.78f, height: 2.0f, maxHealth: 24, speed: 1.65f,
+                scale: zombie.Scale, yawCorrection: zombie.YawCorrection,
+                burnsInDaylight: false, hostile: false, attackDamage: 0,
+                aggroRange: 0f, attackRange: 0f, attackCooldown: 1f,
+                modelYOffset: zombie.ModelYOffset);
         }
 
         public static MobDefinition? Get(string id)

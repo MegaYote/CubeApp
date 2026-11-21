@@ -838,6 +838,8 @@ namespace Cubuild
             SkyChunkProvider = new World.SkyChunkProvider(seed);
             Chunks = new ChunkManager(new World.DeepChunkProvider(seed), ChunkProvider, SkyChunkProvider);
             Entities = new EntityManager(Chunks, (wx, wz) => ChunkProvider.BiomeAt(wx, wz));
+            Entities.SetHowlerTargetSource(FindHowlerActivityTarget);
+            Entities.HowlerScreamed += position => HowlerScreamed?.Invoke(position);
             // The local player's body participates in mob separation: the player shoves mobs
             // aside (and mobs give a light shove back). Velocity is added so the push decays via
             // the normal walk friction; flight modes ignore it (noclip overwrites velocity and

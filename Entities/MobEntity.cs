@@ -119,6 +119,8 @@ namespace Cubuild
             }
         }
         protected virtual bool UsesExternalPathGoal => false;
+        /// <summary>Whether ordinary non-hostile damage causes this mob to flee.</summary>
+        protected virtual bool PanicsWhenDamaged => !Hostile;
         protected virtual bool CanBreakBlocksForPathfinding => Hostile;
         protected virtual bool SupportsEmergencyBreakNavigation => false;
         protected virtual float NavigationStepJumpSpeed => 7.42f;
@@ -412,7 +414,7 @@ namespace Cubuild
             }
 
             // Hostile mobs never flee — they stand their ground and fight back.
-            if (!Hostile)
+            if (PanicsWhenDamaged)
                 _panicTimer = Math.Max(_panicTimer, PanicDurationMin + (float)Rng() * (PanicDurationMax - PanicDurationMin));
             _panicRetargetTimer = 0f;
             _idleTimer = 0f;

@@ -30,6 +30,8 @@ namespace Cubuild
         /// <summary>Mob type -> spawning category that owns it (caps follow the category).</summary>
         private readonly Dictionary<string, SpawnCategory> _typeCategory = new(StringComparer.OrdinalIgnoreCase);
         private readonly System.Diagnostics.Stopwatch _entityWatch = new();
+        private Func<Point3D, Point3D?>? _howlerTargetSource;
+        private float _howlerPackCooldown;
         public float LastUpdateMs { get; private set; }
         public float MobUpdateMs { get; private set; }
         public float SeparationMs { get; private set; }
@@ -85,11 +87,14 @@ namespace Cubuild
         private const float BlockReach = 6.5f;
 
         public IReadOnlyList<MobRenderData> MobRenderData => _mobRenderData;
+        /// <summary>Raised when a Howler scream completes, regardless of whether a pack could spawn.</summary>
+        public event Action<Point3D>? HowlerScreamed;
 
         public EntityManager(ChunkManager chunkManager, Func<int, int, BiomeDefinition>? biomeAt = null)
         {
             _chunkManager = chunkManager ?? throw new ArgumentNullException(nameof(chunkManager));
             _chunkManager.BlockChanged += OnBlockChanged;
+            MobRegistry.EnsureHowlerPlaceholder();
 
             // Build spawners from spawns.json (embedded resource or loose file). If the data file
             // is missing or malformed, fall back to a sensible hardcoded table so the game boots.
@@ -141,7 +146,22 @@ namespace Cubuild
             };
             monsters.Rules.Add(new MobSpawnRule { MobId = "zombie", Weight = 10, PackMin = 1, PackMax = 4, MinY = 8, MaxY = 119 });
 
-            return new List<SpawnCategory> { creatures, monsters };
+            var alarm = new SpawnCategory
+            {
+                Id = "alarm", MaxTotal = 3, MaxPerType = 3, MaxPerChunk = 1,
+                YMode = SpawnYMode.DepthBias, LightGate = SpawnLightGate.Dark, SpawnInterval = 2.0,
+            };
+            alarm.Rules.Add(new MobSpawnRule { MobId = "howler", Weight = 1, PackMin = 1, PackMax = 1, MinY = 8, MaxY = 119 });
+
+            return new List<SpawnCategory> { creatures, monsters, alarm };
+        }
+
+        /// <summary>Supplies the world's loaded activity-hotspot query to existing and future Howlers.</summary>
+        public void SetHowlerTargetSource(Func<Point3D, Point3D?>? source)
+        {
+            _howlerTargetSource = source;
+            foreach (var renderable in _mobs)
+                if (renderable is HowlerEntity howler) ConfigureHowler(howler);
         }
 
         /// <summary>Total mobs spawned by one category (sum over its rules' type counts) - caps
@@ -280,6 +300,12 @@ namespace Cubuild
             else if (mobId == "boat")
                 // Player-launched vehicle, not a spawned mob: no brain, floats, steered by a rider.
                 mob = new BoatEntity(position, yaw);
+            else if (string.Equals(mobId, "howler", StringComparison.OrdinalIgnoreCase))
+            {
+                var def = MobRegistry.Get("howler");
+                if (def == null) return false;
+                mob = new HowlerEntity(def, position, yaw);
+            }
             else
             {
                 var def = MobRegistry.Get(mobId);
@@ -294,10 +320,72 @@ namespace Cubuild
             if (mob != null)
             {
                 mob.SkylightSource = _skylightSubtractedFn;
+                if (mob is HowlerEntity howler) ConfigureHowler(howler);
                 _mobs.Add(mob);
                 return true;
             }
             return false;
+        }
+
+        private void ConfigureHowler(HowlerEntity howler)
+        {
+            howler.ActivityTargetSource = _howlerTargetSource;
+            howler.OnScream = HandleHowlerScream;
+        }
+
+        private void HandleHowlerScream(Point3D howlerPosition, Point3D activityTarget)
+        {
+            HowlerScreamed?.Invoke(howlerPosition);
+            if (_howlerPackCooldown > 0f || _skylightSubtractedFn == null
+                || !_typeCategory.TryGetValue("zombie", out var category)) return;
+
+            int typeRoom = category.MaxPerType - CountMobsOfType("zombie");
+            int totalRoom = category.MaxTotal - CountMobsOfCategory(category);
+            int remaining = Math.Min(2, Math.Min(typeRoom, totalRoom));
+            if (remaining <= 0) return;
+
+            int spawned = 0;
+            for (int candidate = 0; candidate < 48 && spawned < remaining; candidate++)
+            {
+                // Small pack appears on the dark edge of the activity hotspot, not beside the
+                // Howler. Ring placement plus loaded-chunk and per-chunk checks avoid free teleports.
+                double angle = _rand.NextDouble() * Math.PI * 2.0;
+                double radius = 18.0 + _rand.NextDouble() * 10.0;
+                int x = (int)Math.Floor(activityTarget.X + Math.Cos(angle) * radius);
+                int z = (int)Math.Floor(activityTarget.Z + Math.Sin(angle) * radius);
+                int chunkX = (int)Math.Floor(x / 16.0);
+                int chunkZ = (int)Math.Floor(z / 16.0);
+                if (!_chunkManager.TryGetLoadedChunk(new ChunkCoordinates(ChunkManager.GroundLayer, chunkX, chunkZ), out _))
+                    continue;
+                if (CountMobsInChunkColumn(chunkX, chunkZ, category) >= category.MaxPerChunk) continue;
+
+                int groundY = SurfaceY(_chunkManager, x, z);
+                if (groundY < 0 || !IsOpaqueSolid(_chunkManager, x, groundY, z)
+                    || _chunkManager.GetBlockAt(x, groundY + 1, z) != BlockRegistry.AirId
+                    || _chunkManager.GetBlockAt(x, groundY + 2, z) != BlockRegistry.AirId) continue;
+
+                int light = _chunkManager.GetSpawnLight(x, groundY + 1, z, _skylightSubtractedFn());
+                if (light > _rand.Next(8)) continue;
+
+                if (AddMobAt("zombie", new Point3D(x + 0.5, groundY + 1.0, z + 0.5),
+                    (float)(_rand.NextDouble() * Math.PI * 2.0)))
+                    spawned++;
+            }
+
+            if (spawned > 0) _howlerPackCooldown = 22f;
+        }
+
+        private static int SurfaceY(ChunkManager manager, int x, int z)
+        {
+            for (int y = 150; y >= 0; y--)
+                if (IsOpaqueSolid(manager, x, y, z)) return y;
+            return -1;
+        }
+
+        private static bool IsOpaqueSolid(ChunkManager manager, int x, int y, int z)
+        {
+            int id = manager.GetBlockAt(x, y, z);
+            return id != BlockRegistry.AirId && BlockRegistry.IsSolid(id) && BlockRegistry.IsOpaque(id);
         }
 
         public void Update(float deltaSeconds) => Update(deltaSeconds, new Point3D(0, 0, 0), false, true);
@@ -337,6 +425,7 @@ namespace Cubuild
         public void Update(float deltaSeconds, Point3D playerPosition, bool enableSpawning = true, bool playerAlive = true)
         {
             _entityWatch.Restart();
+            _howlerPackCooldown = Math.Max(0f, _howlerPackCooldown - Math.Max(0f, deltaSeconds));
 
             // Vehicles do not run the ordinary death animation. Remove any vehicle that was
             // marked dead/removed by another damage source before chunk streaming can snapshot it.
@@ -1366,6 +1455,16 @@ namespace Cubuild
                 loco.RestoreState(pos, m.Yaw, m.Health, m.VehicleMeleeHitCount);
                 loco.RestoreVehicleState(m);
                 _mobs.Add(loco);
+            }
+            else if (string.Equals(m.Type, "howler", StringComparison.OrdinalIgnoreCase))
+            {
+                var def = MobRegistry.Get("howler");
+                if (def == null) return;
+                var howler = new HowlerEntity(def, pos, m.Yaw);
+                howler.RestoreState(pos, m.Yaw, m.Health, m.VehicleMeleeHitCount);
+                howler.SkylightSource = _skylightSubtractedFn;
+                ConfigureHowler(howler);
+                _mobs.Add(howler);
             }
             else
             {
