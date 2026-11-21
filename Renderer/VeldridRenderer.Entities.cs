@@ -135,7 +135,8 @@ namespace Cubuild.Renderer
             float swing = isDead ? 0f
                 : (float)Math.Sin(inst.WalkPhase * (1f + 2.8f * hurtFactor)) * inst.WalkAmount * (1f + 0.5f * hurtFactor)
                   + (float)Math.Sin(inst.HurtTimer * 55.0f) * hurtFactor * 0.22f;
-            float bob = isDead ? 0f : Math.Abs((float)Math.Sin(inst.WalkPhase * 2.0f)) * 0.03f * inst.WalkAmount;
+            // No vertical body bob: the model's feet stay planted on the ground plane while the
+            // limbs swing, so third-person walking doesn't make the whole player float up and down.
             float deathRoll = isDead ? inst.DeathRollDir * (float)(Math.PI * 0.5) * (float)Math.Pow(inst.DeathT, 0.9) : 0f;
 
             float tiltZ = isDead ? deathRoll : 0f;
@@ -213,7 +214,7 @@ namespace Cubuild.Renderer
                         }
                     }
                     float mx = bone.PivotX + rx;
-                    float my = bone.PivotY + ry + bob;
+                    float my = bone.PivotY + ry;
                     float mz = bone.PivotZ + rz;
 
                     float ax = mx * cosR - my * sinR;
