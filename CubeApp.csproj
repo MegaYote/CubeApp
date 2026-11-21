@@ -34,6 +34,9 @@
     <EmbeddedResource Include="Assets\Textures\items.png" />
     <!-- Bake the duck test-mob texture in as well. -->
     <EmbeddedResource Include="Assets\Textures\duck.png" />
+    <!-- OpenAL runtime: fresh Windows installs have no OpenAL32.dll, and Silk.NET.OpenAL
+         throws before the game window even exists. Extracted next to the exe at startup. -->
+    <EmbeddedResource Include="Assets\Native\OpenAL32.dll" />
     <!-- Player skin for the Minecraft-style player model. -->
     <EmbeddedResource Include="Assets\Textures\player.png" />
     <!-- Data-driven block definitions (texture tiles, flags, hotbar, map colours). -->

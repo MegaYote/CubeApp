@@ -249,12 +249,71 @@ namespace Cubuild
 
         private static void PreloadNativeLibraries()
         {
-            string[] names = { "SDL2", "cimgui", "veldrid-spirv", "libveldrid-spirv" };
+            ExtractEmbeddedNative("OpenAL32.dll");
+            string[] names = { "SDL2", "cimgui", "veldrid-spirv", "libveldrid-spirv", "OpenAL32" };
             var asm = Assembly.GetExecutingAssembly();
             foreach (var name in names)
             {
                 try { System.Runtime.InteropServices.NativeLibrary.TryLoad(name, asm, null, out _); } catch { }
             }
+        }
+
+        // Writes an embedded native DLL next to the exe (or to LocalAppData when the exe folder
+        // is read-only) and loads it. Used for OpenAL, which is not part of Windows: without this
+        // a machine with no OpenAL installed dies in the Program constructor before any window.
+        private static void ExtractEmbeddedNative(string fileName)
+        {
+            const string prefix = "Cubuild.Assets.Native.";
+            try
+            {
+                var asm = Assembly.GetExecutingAssembly();
+                using var stream = asm.GetManifestResourceStream(prefix + fileName);
+                if (stream == null) return;
+
+                string exeDir = System.IO.Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+                string target = System.IO.Path.Combine(exeDir, fileName);
+                bool write = true;
+                try
+                {
+                    if (System.IO.File.Exists(target) &&
+                        new System.IO.FileInfo(target).Length == stream.Length)
+                    {
+                        write = false;
+                    }
+                }
+                catch { }
+
+                if (write)
+                {
+                    using var fs = System.IO.File.Create(target);
+                    stream.CopyTo(fs);
+                }
+                System.Runtime.InteropServices.NativeLibrary.Load(target);
+                return;
+            }
+            catch { }
+
+            // Fallback: exe directory is not writable (Program Files, read-only media).
+            try
+            {
+                var asm = Assembly.GetExecutingAssembly();
+                using var stream = asm.GetManifestResourceStream(prefix + fileName);
+                if (stream == null) return;
+
+                string dir = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Cubuild", "native");
+                System.IO.Directory.CreateDirectory(dir);
+                string target = System.IO.Path.Combine(dir, fileName);
+                if (!System.IO.File.Exists(target) ||
+                    new System.IO.FileInfo(target).Length != stream.Length)
+                {
+                    using var fs = System.IO.File.Create(target);
+                    stream.CopyTo(fs);
+                }
+                System.Runtime.InteropServices.NativeLibrary.Load(target);
+            }
+            catch { }
         }
 
         [STAThread]
@@ -270,7 +329,9 @@ namespace Cubuild
             {
                 try
                 {
-                    string logPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Cubuild-crash.log");
+                    string logPath = System.IO.Path.Combine(
+                        System.IO.Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory,
+                        "Cubuild-crash.log");
                     System.IO.File.WriteAllText(logPath, DateTime.Now + Environment.NewLine + ex);
                 }
                 catch { }

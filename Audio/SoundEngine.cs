@@ -57,14 +57,15 @@ namespace Cubuild
             }
         }
 
-        private readonly AL _al;
-        private readonly ALContext _alc;
+        private AL? _al;
+        private ALContext? _alc;
         private unsafe Device* _device;
         private unsafe Context* _context;
         private readonly ConcurrentQueue<PlayRequest> _queue = new();
         private readonly Channel[] _channels;
         private readonly Dictionary<string, (uint Buffer, int Channels, int SampleRate)> _clips = new();
         private bool _disposed;
+        private bool _available;
 
         private float _masterVolume = 1f;
         private float _blocksVolume = 1f;
@@ -72,45 +73,59 @@ namespace Cubuild
 
         public SoundEngine(int sampleRate = DefaultSampleRate)
         {
-            _al = AL.GetApi();
-            _alc = ALContext.GetApi();
-            unsafe
+            // Audio must never take the game down. A machine without OpenAL (fresh Windows,
+            // locked-down install) used to throw here during Program's constructor and die
+            // before any window appeared; now it just runs silent.
+            try
             {
-                _device = _alc.OpenDevice(null);
-                if (_device == null)
+                _al = AL.GetApi();
+                _alc = ALContext.GetApi();
+                unsafe
                 {
-                    _device = _alc.OpenDevice("OpenAL Soft");
-                }
-                if (_device == null)
-                {
-                    throw new InvalidOperationException("OpenAL: no audio device available");
-                }
-                _context = _alc.CreateContext(_device, null);
-                _alc.MakeContextCurrent(_context);
+                    _device = _alc.OpenDevice(null);
+                    if (_device == null)
+                    {
+                        _device = _alc.OpenDevice("OpenAL Soft");
+                    }
+                    if (_device == null)
+                    {
+                        throw new InvalidOperationException("OpenAL: no audio device available");
+                    }
+                    _context = _alc.CreateContext(_device, null);
+                    _alc.MakeContextCurrent(_context);
 
-                // Listener at the origin, facing -Z (MC convention).
-                _al.SetListenerProperty(ListenerVector3.Position, 0f, 0f, 0f);
+                    // Listener at the origin, facing -Z (MC convention).
+                    _al.SetListenerProperty(ListenerVector3.Position, 0f, 0f, 0f);
+                }
+
+                _channels = new Channel[MaxSources];
+                unsafe
+                {
+                    for (int i = 0; i < MaxSources; i++)
+                    {
+                        _channels[i] = new Channel();
+                        uint src = 0;
+                        _al.GenSources(1, &src);
+                        _channels[i].Source = src;
+                        uint buf = 0;
+                        _al.GenBuffers(1, &buf);
+                        _channels[i].Buffer = buf;
+                        // Never loop: each source plays its clip exactly once, then goes Stopped.
+                        _al.SetSourceProperty(src, SourceBoolean.Looping, false);
+                        // Native linear rolloff over the MC attenuation range.
+                        _al.SetSourceProperty(src, SourceFloat.ReferenceDistance, AttenuationRange);
+                        _al.SetSourceProperty(src, SourceFloat.RolloffFactor, 1f);
+                        _al.SetSourceProperty(src, SourceFloat.MaxDistance, 64f);
+                    }
+                }
+
+                _available = true;
             }
-
-            _channels = new Channel[MaxSources];
-            unsafe
+            catch (Exception ex)
             {
-                for (int i = 0; i < MaxSources; i++)
-                {
-                    _channels[i] = new Channel();
-                    uint src = 0;
-                    _al.GenSources(1, &src);
-                    _channels[i].Source = src;
-                    uint buf = 0;
-                    _al.GenBuffers(1, &buf);
-                    _channels[i].Buffer = buf;
-                    // Never loop: each source plays its clip exactly once, then goes Stopped.
-                    _al.SetSourceProperty(src, SourceBoolean.Looping, false);
-                    // Native linear rolloff over the MC attenuation range.
-                    _al.SetSourceProperty(src, SourceFloat.ReferenceDistance, AttenuationRange);
-                    _al.SetSourceProperty(src, SourceFloat.RolloffFactor, 1f);
-                    _al.SetSourceProperty(src, SourceFloat.MaxDistance, 64f);
-                }
+                System.Console.Error.WriteLine("[Sound] OpenAL unavailable; running muted: " + ex.Message);
+                _available = false;
+                _channels = Array.Empty<Channel>();
             }
         }
 
@@ -149,6 +164,7 @@ namespace Cubuild
 
         private bool RegisterFromReader(string name, AudioFileReader reader)
         {
+            if (!_available || _al == null) return false;
             int channels = reader.WaveFormat.Channels;
             int sourceRate = reader.WaveFormat.SampleRate;
 
@@ -184,7 +200,7 @@ namespace Cubuild
             uint buffer = 0;
             unsafe
             {
-                _al.GenBuffers(1, &buffer);
+                _al!.GenBuffers(1, &buffer);
                 var pcm = new short[list.Count];
                 for (int i = 0; i < list.Count; i++)
                 {
@@ -196,7 +212,7 @@ namespace Cubuild
                 BufferFormat fmt = channels == 2 ? BufferFormat.Stereo16 : BufferFormat.Mono16;
                 fixed (short* p = pcm)
                 {
-                    _al.BufferData(buffer, fmt, p, pcm.Length * 2, DefaultSampleRate);
+                    _al!.BufferData(buffer, fmt, p, pcm.Length * 2, DefaultSampleRate);
                 }
             }
 
@@ -252,8 +268,8 @@ namespace Cubuild
         /// <summary>Updates the listener (camera) position/orientation (MC's setListener).</summary>
         public void UpdateListener(float x, float y, float z)
         {
-            if (_disposed) return;
-            _al.SetListenerProperty(ListenerVector3.Position, x, y, z);
+            if (_disposed || !_available) return;
+            _al!.SetListenerProperty(ListenerVector3.Position, x, y, z);
         }
 
         /// <summary>Non-positioned play (e.g. menu clicks).</summary>
@@ -274,7 +290,7 @@ namespace Cubuild
         /// their slots. Call every tick from the game thread.</summary>
         public void Update()
         {
-            if (_disposed) return;
+            if (_disposed || !_available) return;
             DrainQueue();
             for (int i = 0; i < _channels.Length; i++)
             {
@@ -284,7 +300,7 @@ namespace Cubuild
                 unsafe
                 {
                     int state = (int)SourceState.Playing;
-                    _al.GetSourceProperty(ch.Source, GetSourceInteger.SourceState, &state);
+                    _al!.GetSourceProperty(ch.Source, GetSourceInteger.SourceState, &state);
                     if (state != (int)SourceState.Playing && state != (int)SourceState.Paused)
                     {
                         // Remove the source and free the slot.
@@ -317,7 +333,7 @@ namespace Cubuild
 
                 unsafe
                 {
-                    _al.SourceStop(ch.Source);
+                    _al!.SourceStop(ch.Source);
                     _al.SetSourceProperty(ch.Source, SourceInteger.Buffer, (int)clip.Buffer);
                     _al.SetSourceProperty(ch.Source, SourceFloat.Gain, vol);
                     _al.SetSourceProperty(ch.Source, SourceFloat.Pitch, Math.Clamp(req.Pitch, 0.5f, 2f));
@@ -355,6 +371,7 @@ namespace Cubuild
         {
             if (_disposed) return;
             _disposed = true;
+            if (!_available || _al == null || _alc == null) return;
             unsafe
             {
                 for (int i = 0; i < _channels.Length; i++)

@@ -15,6 +15,47 @@ namespace Cubuild
 {
     public sealed partial class Program : IDisposable
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+        // Optional manual override so a machine whose preferred backend is broken can still run:
+        //   Cubuild.exe --backend=opengl   (or d3d11 / vulkan)
+        // CUBUILD_BACKEND=opengl in the environment works too. Unknown names fall back to auto.
+        private static GraphicsBackend? ReadForcedBackend()
+        {
+            string? value = null;
+            foreach (var arg in Environment.GetCommandLineArgs())
+            {
+                const string prefix = "--backend=";
+                if (arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = arg.Substring(prefix.Length);
+                    break;
+                }
+            }
+            if (string.IsNullOrWhiteSpace(value))
+                value = Environment.GetEnvironmentVariable("CUBUILD_BACKEND");
+
+            if (string.IsNullOrWhiteSpace(value))
+                return null;
+
+            switch (value.Trim().ToLowerInvariant())
+            {
+                case "d3d11":
+                case "dx11":
+                case "direct3d11":
+                    return GraphicsBackend.Direct3D11;
+                case "opengl":
+                case "gl":
+                    return GraphicsBackend.OpenGL;
+                case "vulkan":
+                case "vk":
+                    return GraphicsBackend.Vulkan;
+                default:
+                    return null;
+            }
+        }
+
         public void Run()
         {
             var windowCreateInfo = new WindowCreateInfo(100, 100, 900, 720, WindowState.Normal, baseTitle);
@@ -26,40 +67,85 @@ namespace Cubuild
             // Try graphics backends in order of preference: Direct3D11 first (best driver support
             // and matching behavior), then OpenGL, then Vulkan. This automatically selects the best
             // available backend for the current hardware.
+            //
+            // Each attempt gets its own fresh window: Veldrid has no out-parameter for the window
+            // when device creation throws, so the old code leaked a dead window on every failed
+            // backend and could upset the next attempt. Closing it ourselves keeps the retry clean.
+            // Every attempt is also appended to Cubuild-backend.log so a machine that can't start
+            // any backend reports WHY instead of dying silently.
             GraphicsBackend? selectedBackend = null;
             GraphicsDevice? gd = null;
             window = null;
 
-            var backendsToTry = new[]
+            var backendsToTry = new List<GraphicsBackend>
             {
                 GraphicsBackend.Direct3D11,
                 GraphicsBackend.OpenGL,
                 GraphicsBackend.Vulkan
             };
 
-            foreach (var backend in backendsToTry)
+            var forcedBackend = ReadForcedBackend();
+            if (forcedBackend.HasValue)
+                backendsToTry = new List<GraphicsBackend> { forcedBackend.Value };
+
+            string backendLogPath = System.IO.Path.Combine(
+                System.IO.Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory,
+                "Cubuild-backend.log");
+            void LogBackend(string line)
             {
                 try
                 {
-                    VeldridStartup.CreateWindowAndGraphicsDevice(windowCreateInfo, graphicsDeviceOptions,
-                        backend, out var createdWindow, out var createdGraphicsDevice);
+                    System.IO.File.AppendAllText(backendLogPath,
+                        DateTime.Now.ToString("u") + " " + line + Environment.NewLine);
+                }
+                catch { }
+            }
 
-                    window = createdWindow;
-                    gd = createdGraphicsDevice;
+            LogBackend("--- startup; forced backend = " + (forcedBackend?.ToString() ?? "(auto)") + " ---");
+
+            var failures = new List<string>();
+            foreach (var backend in backendsToTry)
+            {
+                Sdl2Window? attemptWindow = null;
+                try
+                {
+                    attemptWindow = VeldridStartup.CreateWindow(windowCreateInfo);
+                    var attemptDevice = VeldridStartup.CreateGraphicsDevice(
+                        attemptWindow, graphicsDeviceOptions, backend);
+
+                    window = attemptWindow;
+                    gd = attemptDevice;
                     selectedBackend = backend;
+                    LogBackend("OK " + backend);
                     break;
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // Try next backend
-                    window?.Close();
+                    failures.Add(backend + ": " + ex.GetType().Name + ": " + ex.Message);
+                    LogBackend("FAIL " + backend + ": " + ex);
+                    try { attemptWindow?.Close(); } catch { }
                 }
             }
 
-            if (gd == null)
+            if (gd == null || window == null)
             {
-                throw new Exception("No supported graphics backend found on this system");
+                string details = string.Join(Environment.NewLine, failures);
+                LogBackend("All backends failed.");
+                try
+                {
+                    MessageBoxW(IntPtr.Zero,
+                        "Cubuild could not create a graphics device on this PC.\n\n" +
+                        (details.Length > 0 ? details : "(no device errors were reported)") +
+                        "\n\nFull log:\n" + backendLogPath,
+                        "Cubuild", 0x10 /* MB_ICONERROR */);
+                }
+                catch { }
+
+                throw new Exception("No supported graphics backend found on this system." +
+                    (details.Length > 0 ? Environment.NewLine + details : ""));
             }
+
+            LogBackend("Selected backend: " + selectedBackend + ", vendor: " + gd.VendorName);
 
             graphicsDevice = gd;
             InitializeGpuRenderer(graphicsDevice, graphicsDevice.MainSwapchain);
