@@ -6,11 +6,12 @@ Windows SmartScreen may warn that the app is unsigned; choose “More info” �
 
 ## What to test
 
-1. Start a Creative world and play normally for a while.
-2. Open **Custom Blocks** from the title screen.
-3. Create a block, draw its six faces, and give it a name.
-4. Place it in the world, save, quit to the title, and load the world again.
-5. Optional: send the world save to someone else (or load it on a clean install) and confirm the custom block comes back correctly.
+1. Start both a Creative world and a Survival world; test the survival tool/ore/station loop.
+2. In Survival, mine gravel for flint, make primitive tools, progress through the kiln/forge,
+   and check that under-tier picks do not harvest advanced ore.
+3. Try rails, ore carts, boats, stations, and ordinary world edits; verify they survive reloads.
+4. Open **Custom Blocks** from the title screen, create/place one, save, quit, and reload it.
+5. Optional: send a `.cubuild` save to another install and confirm its embedded custom blocks load.
 
 ## Controls
 
@@ -28,7 +29,9 @@ Windows SmartScreen may warn that the app is unsigned; choose “More info” �
 - **F** — cycle render distance; **T** — advance time.
 
 These bindings are intentionally disabled in this build: **F2, Enter, F3, F6, F7, F8, B, G, H, P, J, O, L, and /**.
-Chat and chat commands are therefore unavailable. Multiplayer and Survival are also disabled.
+Chat and chat commands are unavailable. Multiplayer is disabled. Survival is unlocked but still
+in active development; hunger and tool durability are not implemented, mobs do not yet drop loot,
+and some progression/automation systems remain incomplete.
 
 ## Custom blocks
 
@@ -48,7 +51,9 @@ Chat and chat commands are therefore unavailable. Multiplayer and Survival are a
   `%LOCALAPPDATA%\Cubuild\CustomContent\custom_blocks.json`
 - Error logs: `app_error.log` and `save_error.log` next to the executable or in the current working directory.
 
-World saves use the v24 format. Loading a world automatically imports any custom blocks embedded in that save that are not installed yet. Share a world by sending its `.cubuild` file; the custom block definitions travel inside it.
+World saves use the v25 format. Older saves are upgraded when saved by this build. Loading a world
+automatically imports any custom blocks embedded in that save that are not installed yet. Share a
+world by sending its `.cubuild` file; the custom block definitions travel inside it.
 
 To share your custom block pack separately, copy `custom_blocks.json` from the path above. Keep the file intact; it contains the permanent IDs and texture data.
 
@@ -63,7 +68,8 @@ Please include:
 
 ## Known limitations
 
-- Multiplayer and Survival are unavailable.
+- Multiplayer is unavailable; Survival is playable but unfinished.
+- Tool durability, hunger, mob loot, and persistent per-station kiln/forge inventories are not implemented yet.
 - Chat and commands are unavailable.
 - Custom blocks cannot be deleted or reordered yet.
 - Custom blocks are full cubes with six textures; no slabs, stairs, fluids, or custom shapes.
