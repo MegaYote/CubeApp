@@ -200,6 +200,7 @@ namespace Cubuild
             StepSapTorchBurnTimers();
             StepBombFuses();
             StepBombProjectiles(deltaSeconds);
+            TickSmelter(deltaSeconds);
             StepRegen(deltaSeconds);
             if (LocalPlayer.HurtTimer > 0f)
                 LocalPlayer.HurtTimer = Math.Max(0f, LocalPlayer.HurtTimer - deltaSeconds);

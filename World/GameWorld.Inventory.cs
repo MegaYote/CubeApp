@@ -1009,6 +1009,7 @@ namespace Cubuild
             // Internal memory layers: learn activity and important blocks from the edit stream.
             // Nothing gameplay-facing reads these yet.
             BlockEdited += OnWorldMemoryEdited;
+            BlockEdited += OnSmelterBlockEdited;
 
             Hotbar = new int[HotbarSlots];
             for (int i = 0; i < HotbarSlots; i++)

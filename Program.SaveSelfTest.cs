@@ -6,7 +6,7 @@ namespace Cubuild
 {
     public sealed partial class Program
     {
-        /// <summary>Headless round-trip check for the v27 save payload. Run with
+        /// <summary>Headless round-trip check for the v28 save payload. Run with
         /// <c>--save-selftest</c>; writes save_selftest_result.txt next to the exe.</summary>
         private static void RunSaveSelfTest()
         {
@@ -35,6 +35,7 @@ namespace Cubuild
                 };
                 int wornPick = ItemRegistry.GetId("flint_pickaxe");
                 RunToolDurabilityInventoryChecks(wornPick);
+                RunSmelterStationChecks();
                 save.Hotbar[2] = wornPick;
                 save.HotbarCounts[2] = 1;
                 save.HotbarDamage[2] = 17;
@@ -70,6 +71,23 @@ namespace Cubuild
                 {
                     ItemId = wornPick, Count = 1, Damage = 29,
                     X = 4.0, Y = 5.0, Z = 6.0, RotW = 1f,
+                });
+                save.SmelterStations.Add(new SavedSmelterStation
+                {
+                    X = 12, Y = 63, Z = -7,
+                    StationBlockId = BlockRegistry.GetId("kiln"),
+                    InputItemId = ItemRegistry.GetId("redclay"), InputCount = 5,
+                    FuelItemId = ItemRegistry.GetId("planks"), FuelCount = 2,
+                    OutputItemId = ItemRegistry.GetId("bricks"), OutputCount = 3,
+                    ActiveFuelId = ItemRegistry.GetId("planks"), BurnTime = 0.75f, Progress = 0.4f,
+                });
+                save.SmelterStations.Add(new SavedSmelterStation
+                {
+                    X = -32, Y = 70, Z = 48,
+                    StationBlockId = BlockRegistry.GetId("forge"),
+                    InputItemId = ItemRegistry.GetId("raw_iron"), InputCount = 1,
+                    FuelItemId = ItemRegistry.GetId("coal"), FuelCount = 4,
+                    ActiveFuelId = ItemRegistry.GetId("coal"), BurnTime = 6.25f, Progress = 0.9f,
                 });
                 save.Mobs.Add(new SavedMob
                 {
@@ -121,6 +139,20 @@ namespace Cubuild
                 if (loaded.PointsOfInterest.Count != save.PointsOfInterest.Count) throw new Exception("poi count");
                 if (loaded.SchedulerPending.Count != save.SchedulerPending.Count) throw new Exception("scheduler count");
                 if (loaded.DroppedItems.Count != save.DroppedItems.Count) throw new Exception("drop count");
+                if (loaded.SmelterStations.Count != save.SmelterStations.Count) throw new Exception("smelter station count");
+                for (int i = 0; i < save.SmelterStations.Count; i++)
+                {
+                    var expected = save.SmelterStations[i];
+                    var actual = loaded.SmelterStations[i];
+                    if (actual.X != expected.X || actual.Y != expected.Y || actual.Z != expected.Z
+                        || actual.StationBlockId != expected.StationBlockId
+                        || actual.InputItemId != expected.InputItemId || actual.InputCount != expected.InputCount
+                        || actual.FuelItemId != expected.FuelItemId || actual.FuelCount != expected.FuelCount
+                        || actual.OutputItemId != expected.OutputItemId || actual.OutputCount != expected.OutputCount
+                        || actual.ActiveFuelId != expected.ActiveFuelId || actual.BurnTime != expected.BurnTime
+                        || actual.Progress != expected.Progress)
+                        throw new Exception("smelter station state " + i);
+                }
                 if (loaded.DroppedItems[0].ItemId != save.DroppedItems[0].ItemId) throw new Exception("drop item");
                 if (loaded.DroppedItems[0].Age != save.DroppedItems[0].Age) throw new Exception("drop age");
                 if (loaded.DroppedItems[1].Damage != 29) throw new Exception("dropped tool durability");
@@ -159,6 +191,67 @@ namespace Cubuild
             var slots = new InventorySlot[OreCartEntity.CargoSlotCount];
             slots[0] = new InventorySlot { ItemId = toolId, Count = 1, Damage = 37 };
             return slots;
+        }
+
+        private static void RunSmelterStationChecks()
+        {
+            int forgeId = BlockRegistry.GetId("forge");
+            int kilnId = BlockRegistry.GetId("kiln");
+            int rawIronId = ItemRegistry.GetId("raw_iron");
+            int ironId = ItemRegistry.GetId("iron");
+            int redClayId = ItemRegistry.GetId("redclay");
+            int bricksId = ItemRegistry.GetId("bricks");
+            int coalId = ItemRegistry.GetId("coal");
+            if (forgeId <= 0 || kilnId <= 0 || rawIronId <= 0 || ironId <= 0
+                || redClayId <= 0 || bricksId <= 0 || coalId <= 0)
+                throw new Exception("smelter selftest content IDs");
+
+            using var world = new GameWorld(2468, "SmelterSelfTest", 1, 1) { Mode = GameMode.Survival };
+            const int x = 3, y = 80, z = 3;
+            if (!world.Chunks.TrySetBlock(x, y, z, forgeId)
+                || !world.Chunks.TrySetBlock(x + 1, y, z, kilnId))
+                throw new Exception("smelter selftest station placement");
+
+            world.OpenSmelter(forgeId, x, y, z);
+            world.HeldStack = (rawIronId, 1);
+            world.SmeltClickSlot(0, rightClick: false);
+            world.HeldStack = (coalId, 1);
+            world.SmeltClickSlot(1, rightClick: false);
+            world.CloseSmelter();
+
+            world.OpenSmelter(kilnId, x + 1, y, z);
+            world.HeldStack = (redClayId, 1);
+            world.SmeltClickSlot(0, rightClick: false);
+            world.HeldStack = (coalId, 1);
+            world.SmeltClickSlot(1, rightClick: false);
+            world.CloseSmelter();
+
+            // Neither screen is open: both loaded stations must cook independently.
+            world.TickSmelter(10f);
+            world.OpenSmelter(forgeId, x, y, z);
+            if (world.SmeltInput.HasValue || world.SmeltOutput is not { ItemId: var forgeOutput } || forgeOutput != ironId)
+                throw new Exception("closed forge processing / state isolation");
+            world.CloseSmelter();
+            world.OpenSmelter(kilnId, x + 1, y, z);
+            if (world.SmeltInput.HasValue || world.SmeltOutput is not { ItemId: var kilnOutput } || kilnOutput != bricksId)
+                throw new Exception("closed kiln processing / state isolation");
+            world.CloseSmelter();
+
+            if (!world.TryBreakBlockAt(x, y, z, out _, damageTool: false))
+                throw new Exception("smelter selftest break");
+            var drops = world.CaptureDroppedItems();
+            int recoveredIron = 0;
+            foreach (var drop in drops) if (drop.ItemId == ironId) recoveredIron += drop.Count;
+            if (recoveredIron != 1) throw new Exception("smelter contents recovery");
+            world.TickSmelter(1f);
+            drops = world.CaptureDroppedItems();
+            recoveredIron = 0;
+            foreach (var drop in drops) if (drop.ItemId == ironId) recoveredIron += drop.Count;
+            if (recoveredIron != 1) throw new Exception("smelter contents recovered more than once");
+            world.OpenSmelter(kilnId, x + 1, y, z);
+            if (world.SmeltOutput is not { ItemId: var remainingOutput } || remainingOutput != bricksId)
+                throw new Exception("breaking one station changed another");
+            world.CloseSmelter();
         }
 
         private static void RunToolDurabilityInventoryChecks(int toolId)

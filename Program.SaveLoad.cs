@@ -119,6 +119,7 @@ namespace Cubuild
                 SapTorchTimers = world.CaptureSapTorchBurnTimers(),
                 BombFuses = world.CaptureBombFuses(),
                 BombProjectiles = world.CaptureBombProjectiles(),
+                SmelterStations = world.CaptureSmelterStations(),
                 Bag = new InventorySlot[40],
                 LinkedPositiveXWorld = world.LinkedPositiveXWorld,
                 LinkedNegativeXWorld = world.LinkedNegativeXWorld,
@@ -241,7 +242,8 @@ namespace Cubuild
                 || expected.Mobs.Count != actual.Mobs.Count
                 || expected.SapTorchTimers.Count != actual.SapTorchTimers.Count
                 || expected.BombFuses.Count != actual.BombFuses.Count
-                || expected.BombProjectiles.Count != actual.BombProjectiles.Count) return false;
+                || expected.BombProjectiles.Count != actual.BombProjectiles.Count
+                || expected.SmelterStations.Count != actual.SmelterStations.Count) return false;
             for (int i = 0; i < expected.Bag.Length; i++)
                 if (expected.Bag[i].ItemId != actual.Bag[i].ItemId || expected.Bag[i].Count != actual.Bag[i].Count
                     || expected.Bag[i].Damage != actual.Bag[i].Damage) return false;
@@ -346,6 +348,18 @@ namespace Cubuild
                 if (a.Id != b.Id || a.X != b.X || a.Y != b.Y || a.Z != b.Z
                     || a.VelocityX != b.VelocityX || a.VelocityY != b.VelocityY
                     || a.VelocityZ != b.VelocityZ || a.DueWorldTime != b.DueWorldTime) return false;
+            }
+            for (int i = 0; i < expected.SmelterStations.Count; i++)
+            {
+                var a = expected.SmelterStations[i];
+                var b = actual.SmelterStations[i];
+                if (a.X != b.X || a.Y != b.Y || a.Z != b.Z
+                    || a.StationBlockId != b.StationBlockId
+                    || a.InputItemId != b.InputItemId || a.InputCount != b.InputCount
+                    || a.FuelItemId != b.FuelItemId || a.FuelCount != b.FuelCount
+                    || a.OutputItemId != b.OutputItemId || a.OutputCount != b.OutputCount
+                    || a.ActiveFuelId != b.ActiveFuelId || a.BurnTime != b.BurnTime
+                    || a.Progress != b.Progress) return false;
             }
             return true;
         }
@@ -520,6 +534,7 @@ namespace Cubuild
             else world.InitializeSapTorchBurnTimersForLoadedTorches();
             if (save.FileVersion >= 14) world.RestoreBombFuses(save.BombFuses);
             if (save.FileVersion >= 15) world.RestoreBombProjectiles(save.BombProjectiles);
+            if (save.FileVersion >= 28) world.RestoreSmelterStations(save.SmelterStations);
             foreach (var mob in save.Mobs)
             {
                 for (int i = 0; i < mob.CargoSlots.Length; i++) mob.CargoSlots[i] = NormalizeSavedSlot(mob.CargoSlots[i]);
@@ -702,6 +717,13 @@ namespace Cubuild
             }
             foreach (var drop in save.DroppedItems)
                 drop.ItemId = Remap(drop.ItemId);
+            foreach (var station in save.SmelterStations)
+            {
+                station.InputItemId = Remap(station.InputItemId);
+                station.FuelItemId = Remap(station.FuelItemId);
+                station.OutputItemId = Remap(station.OutputItemId);
+                station.ActiveFuelId = Remap(station.ActiveFuelId);
+            }
         }
 
         private static void ValidateLegacyStockBlockIds(WorldSave save)
@@ -741,6 +763,13 @@ namespace Cubuild
                     mob.SteveInventory[i] = new InventorySlot { ItemId = Shift(mob.SteveInventory[i].ItemId, firstShiftedId, added), Count = mob.SteveInventory[i].Count, Damage = mob.SteveInventory[i].Damage };
                 mob.SteveMaterialItemId = Shift(mob.SteveMaterialItemId, firstShiftedId, added);
                 mob.StevePlanMaterialItemId = Shift(mob.StevePlanMaterialItemId, firstShiftedId, added);
+            }
+            foreach (var station in save.SmelterStations)
+            {
+                station.InputItemId = Shift(station.InputItemId, firstShiftedId, added);
+                station.FuelItemId = Shift(station.FuelItemId, firstShiftedId, added);
+                station.OutputItemId = Shift(station.OutputItemId, firstShiftedId, added);
+                station.ActiveFuelId = Shift(station.ActiveFuelId, firstShiftedId, added);
             }
         }
 

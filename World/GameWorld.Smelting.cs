@@ -1,50 +1,80 @@
 using System;
+using System.Collections.Generic;
 
 namespace Cubuild
 {
     public sealed partial class GameWorld : IDisposable
     {
         // ---- kiln / furnace smelting -----------------------------------------------
-        // A mocked but functional furnace: one input stack, one fuel stack, one output slot.
-        // The input burns down over time, consuming fuel seconds; when a recipe completes its
-        // product pops into the output. Only a single kiln state exists for now (the world
-        // tracks the kiln you are standing at), which is plenty for a survival loop and keeps
-        // it out of the save format.
+        // Each placed station owns its inventory and processing state. The UI merely selects a
+        // coordinate; world simulation advances all stations whose chunks are currently loaded.
 
         private static readonly int _idKiln = BlockRegistry.GetId("kiln");
         private static readonly int _idForge = BlockRegistry.GetId("forge");
+        private readonly Dictionary<(int X, int Y, int Z), SmelterState> _smelters = new();
+        private (int X, int Y, int Z)? _openSmelterPosition;
+
+        private sealed class SmelterState
+        {
+            public int StationBlockId;
+            public (int ItemId, int Count)? Input, Fuel, Output;
+            public int ActiveFuelId;
+            public float BurnTime, Progress;
+        }
+
+        private SmelterState? CurrentSmelter
+            => _openSmelterPosition is { } pos && _smelters.TryGetValue(pos, out var station) ? station : null;
 
         /// <summary>True when the block under the crosshair is a kiln or forge (opens the screen).</summary>
-        public bool TryPickSmelter(Point3D origin, Point3D direction, out int blockId)
+        public bool TryPickSmelter(Point3D origin, Point3D direction, out int blockId, out (int X, int Y, int Z) position)
         {
             blockId = 0;
+            position = default;
             var pick = TryPickBlock(origin, direction);
             if (!pick.HasValue) return false;
             var pos = pick.Value.Remove;
             if (!Chunks.TryGetLoadedBlock(pos.x, pos.y, pos.z, out blockId)) return false;
-            return blockId == _idKiln || blockId == _idForge;
+            if (blockId != _idKiln && blockId != _idForge) return false;
+            position = (pos.x, pos.y, pos.z);
+            return true;
         }
 
         /// <summary>True while a kiln screen is open.</summary>
         public bool SmeltOpen { get; private set; }
         /// <summary>The specific kiln/forge station currently in use.</summary>
-        public int SmeltStationBlockId { get; private set; }
+        public int SmeltStationBlockId => CurrentSmelter?.StationBlockId ?? 0;
         private string SmeltStationName => SmeltStationBlockId == _idForge ? "forge" : "kiln";
 
         /// <summary>Stack waiting to be smelted (consumed from the top, one at a time).</summary>
-        public (int ItemId, int Count)? SmeltInput { get; private set; }
+        public (int ItemId, int Count)? SmeltInput
+        {
+            get => CurrentSmelter?.Input;
+            private set { if (CurrentSmelter is { } station) station.Input = value; }
+        }
 
         /// <summary>Stack being burnt for heat.</summary>
-        public (int ItemId, int Count)? SmeltFuel { get; private set; }
+        public (int ItemId, int Count)? SmeltFuel
+        {
+            get => CurrentSmelter?.Fuel;
+            private set { if (CurrentSmelter is { } station) station.Fuel = value; }
+        }
 
         /// <summary>Finished goods waiting to be collected.</summary>
-        public (int ItemId, int Count)? SmeltOutput { get; private set; }
+        public (int ItemId, int Count)? SmeltOutput
+        {
+            get => CurrentSmelter?.Output;
+            private set { if (CurrentSmelter is { } station) station.Output = value; }
+        }
 
         /// <summary>Why the last kiln click was rejected, or empty when the last action worked.</summary>
         public string SmeltStatus { get; private set; } = "";
 
         /// <summary>Seconds of heat left in the current fuel unit.</summary>
-        public float SmeltBurnTime { get; private set; }
+        public float SmeltBurnTime
+        {
+            get => CurrentSmelter?.BurnTime ?? 0f;
+            private set { if (CurrentSmelter is { } station) station.BurnTime = value; }
+        }
 
         /// <summary>
         /// The fuel item CURRENTLY burning, which outlives the stack it came from: consuming
@@ -52,10 +82,18 @@ namespace Cubuild
         /// burn seconds. The flame gauge must read this, not SmeltFuel, or it blanks at the
         /// exact moment the fuel is running out.
         /// </summary>
-        public int SmeltActiveFuelId { get; private set; }
+        public int SmeltActiveFuelId
+        {
+            get => CurrentSmelter?.ActiveFuelId ?? 0;
+            private set { if (CurrentSmelter is { } station) station.ActiveFuelId = value; }
+        }
 
         /// <summary>0..1 progress through the current item being smelted.</summary>
-        public float SmeltProgress { get; private set; }
+        public float SmeltProgress
+        {
+            get => CurrentSmelter?.Progress ?? 0f;
+            private set { if (CurrentSmelter is { } station) station.Progress = value; }
+        }
 
         /// <summary>0..1 progress through the current fuel unit (for the flame gauge).</summary>
         public float SmeltBurnProgress
@@ -66,29 +104,22 @@ namespace Cubuild
         /// <summary>What the current input would produce, or null when it can't smelt.</summary>
         public SmeltRecipe? SmeltRecipeForInput => SmeltInput is { } i ? SmeltRegistry.Find(i.ItemId, SmeltStationName) : null;
 
-        public void OpenSmelter(int stationBlockId = 0)
+        public void OpenSmelter(int stationBlockId, int x, int y, int z)
         {
             int station = stationBlockId == _idForge ? _idForge : _idKiln;
-            if (SmeltStationBlockId != station) SmeltProgress = 0f;
-            SmeltStationBlockId = station;
+            var pos = (x, y, z);
+            if (_smelters.TryGetValue(pos, out var existing) && existing.StationBlockId != station)
+                RecoverSmelter(pos);
+            if (!_smelters.ContainsKey(pos)) _smelters[pos] = new SmelterState { StationBlockId = station };
+            _openSmelterPosition = pos;
             SmeltStatus = "";
             SmeltOpen = true;
         }
 
-        /// <summary>Closes the screen, returning the input, fuel and finished goods to the
-        /// player (never lost).</summary>
+        /// <summary>Closes the screen without changing the placed station's contents.</summary>
         public void CloseSmelter()
         {
-            if (SmeltInput is { } i) GiveOrDrop(i.ItemId, i.Count);
-            if (SmeltFuel is { } f) GiveOrDrop(f.ItemId, f.Count);
-            if (SmeltOutput is { } o) GiveOrDrop(o.ItemId, o.Count);
-            SmeltInput = null;
-            SmeltFuel = null;
-            SmeltOutput = null;
-            SmeltActiveFuelId = 0;
-            SmeltBurnTime = 0f;
-            SmeltProgress = 0f;
-            SmeltStationBlockId = 0;
+            _openSmelterPosition = null;
             SmeltStatus = "";
             SmeltOpen = false;
         }
@@ -250,13 +281,32 @@ namespace Cubuild
         }
 
         /// <summary>
-        /// Advances the burn by <paramref name="dt"/> seconds. Runs while the kiln screen is
-        /// open, so a kiln only ever cooks while you stand at it - simple, and it keeps the
-        /// whole thing out of the save format.
+        /// Advances every station in a loaded chunk. Unloaded stations are intentionally left
+        /// untouched until their chunk becomes resident again.
         /// </summary>
         public void TickSmelter(float dt)
         {
-            if (!SmeltOpen || dt <= 0f) return;
+            if (!IsAuthoritative || dt <= 0f || _smelters.Count == 0) return;
+            var previous = _openSmelterPosition;
+            var positions = new List<(int X, int Y, int Z)>(_smelters.Keys);
+            foreach (var pos in positions)
+            {
+                if (!_smelters.TryGetValue(pos, out var station)) continue;
+                if (!Chunks.TryGetLoadedBlock(pos.X, pos.Y, pos.Z, out int blockId)) continue;
+                if (blockId != station.StationBlockId)
+                {
+                    RecoverSmelter(pos);
+                    continue;
+                }
+                _openSmelterPosition = pos;
+                TickCurrentSmelter(dt);
+            }
+            _openSmelterPosition = previous is { } prior && _smelters.ContainsKey(prior) ? prior : null;
+        }
+
+        private void TickCurrentSmelter(float dt)
+        {
+            if (CurrentSmelter == null) return;
 
             var recipe = SmeltRecipeForInput;
             if (recipe == null)
@@ -319,6 +369,73 @@ namespace Cubuild
                     int left = inp.Count - 1;
                     SetSmeltInput(left > 0 ? (inp.ItemId, left) : null);
                 }
+            }
+        }
+
+        /// <summary>Block-edit listener: remove station state before producing any contents drops.</summary>
+        private void OnSmelterBlockEdited(int x, int y, int z, int blockId, int meta)
+        {
+            var pos = (x, y, z);
+            if (_smelters.TryGetValue(pos, out var station) && blockId != station.StationBlockId)
+                RecoverSmelter(pos);
+        }
+
+        private void RecoverSmelter((int X, int Y, int Z) pos)
+        {
+            if (!_smelters.Remove(pos, out var station)) return;
+            if (_openSmelterPosition == pos)
+            {
+                _openSmelterPosition = null;
+                SmeltOpen = false;
+                SmeltStatus = "";
+            }
+            if (!IsAuthoritative) return;
+            var dropAt = new Point3D(pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5);
+            if (station.Input is { Count: > 0 } input) SpawnItemDrop(input.ItemId, input.Count, dropAt);
+            if (station.Fuel is { Count: > 0 } fuel) SpawnItemDrop(fuel.ItemId, fuel.Count, dropAt);
+            if (station.Output is { Count: > 0 } output) SpawnItemDrop(output.ItemId, output.Count, dropAt);
+        }
+
+        public List<SavedSmelterStation> CaptureSmelterStations()
+        {
+            var result = new List<SavedSmelterStation>(_smelters.Count);
+            foreach (var pair in _smelters)
+            {
+                var state = pair.Value;
+                result.Add(new SavedSmelterStation
+                {
+                    X = pair.Key.X, Y = pair.Key.Y, Z = pair.Key.Z,
+                    StationBlockId = state.StationBlockId,
+                    InputItemId = state.Input?.ItemId ?? 0, InputCount = state.Input?.Count ?? 0,
+                    FuelItemId = state.Fuel?.ItemId ?? 0, FuelCount = state.Fuel?.Count ?? 0,
+                    OutputItemId = state.Output?.ItemId ?? 0, OutputCount = state.Output?.Count ?? 0,
+                    ActiveFuelId = state.ActiveFuelId, BurnTime = state.BurnTime, Progress = state.Progress,
+                });
+            }
+            result.Sort(static (a, b) => a.X != b.X ? a.X.CompareTo(b.X)
+                : a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.Z.CompareTo(b.Z));
+            return result;
+        }
+
+        public void RestoreSmelterStations(IEnumerable<SavedSmelterStation> stations)
+        {
+            _smelters.Clear();
+            _openSmelterPosition = null;
+            SmeltOpen = false;
+            SmeltStatus = "";
+            foreach (var saved in stations)
+            {
+                var state = new SmelterState
+                {
+                    StationBlockId = saved.StationBlockId,
+                    Input = saved.InputCount > 0 ? (saved.InputItemId, saved.InputCount) : null,
+                    Fuel = saved.FuelCount > 0 ? (saved.FuelItemId, saved.FuelCount) : null,
+                    Output = saved.OutputCount > 0 ? (saved.OutputItemId, saved.OutputCount) : null,
+                    ActiveFuelId = saved.ActiveFuelId,
+                    BurnTime = saved.BurnTime,
+                    Progress = saved.Progress,
+                };
+                _smelters.Add((saved.X, saved.Y, saved.Z), state);
             }
         }
     }

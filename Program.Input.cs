@@ -217,9 +217,9 @@ namespace Cubuild
                     inventoryOpen = false;
                     DisableMouseLook();
                 }
-                else if (World.TryPickSmelter(World.PlayerPosition, World.GetCameraForward(), out int smelterId))
+                else if (World.TryPickSmelter(World.PlayerPosition, World.GetCameraForward(), out int smelterId, out var smelterPosition))
                 {
-                    World.OpenSmelter(smelterId);
+                    World.OpenSmelter(smelterId, smelterPosition.X, smelterPosition.Y, smelterPosition.Z);
                     smeltOpen = true;
                     inventoryOpen = false;
                     craftingOpen = false;

@@ -29,8 +29,8 @@ namespace Cubuild
             }
             UpdateNetworking(tickInput, deltaSeconds);
             World.StepSimulation(tickInput, deltaSeconds);
-            // The kiln keeps cooking while its screen is open (it only runs while you're at it).
-            if (smeltOpen) World.TickSmelter(deltaSeconds);
+            // A station removed beneath an open panel closes the world-side screen immediately.
+            if (smeltOpen && !World.SmeltOpen) smeltOpen = false;
             if (advanceRealTimeEffects)
                 AdvanceHandAnimationTimers(deltaSeconds);
 

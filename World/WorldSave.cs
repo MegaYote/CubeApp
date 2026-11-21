@@ -117,6 +117,18 @@ namespace Cubuild
         public float FlyTime;
     }
 
+    /// <summary>v28: persistent contents and processing state for one placed kiln or forge.</summary>
+    public sealed class SavedSmelterStation
+    {
+        public int X, Y, Z;
+        public int StationBlockId;
+        public int InputItemId, InputCount;
+        public int FuelItemId, FuelCount;
+        public int OutputItemId, OutputCount;
+        public int ActiveFuelId;
+        public float BurnTime, Progress;
+    }
+
     /// <summary>
     /// One world save: header (name/seed), player state, modified chunks (full arrays or v13
     /// sparse deltas), and mob state. Serialized to a Deflate-compressed .cubuild file.
@@ -124,7 +136,7 @@ namespace Cubuild
     public sealed class WorldSave
     {
         public const string Magic = "CUBW";
-        public const int Version = 27;
+        public const int Version = 28;
         /// <summary>Binary version read from disk; new/in-memory saves use the current version.</summary>
         public int FileVersion = Version;
         /// <summary>v24 custom-content manifest version (v21-v23 used 1, 2, or 3).</summary>
@@ -151,6 +163,11 @@ namespace Cubuild
         public int SchedulerTick;
         public List<SavedSchedulerTick> SchedulerPending = new();
         public List<SavedDroppedItem> DroppedItems = new();
+        /// <summary>v28 trailing extension: persistent kiln/forge station state.</summary>
+        public List<SavedSmelterStation> SmelterStations = new();
+
+        private const int SmelterExtensionMagic = 0x31544D53; // "SMT1"
+        private const int SmelterExtensionVersion = 1;
 
         public string Name = "World 1";
         /// <summary>Runtime-only save-file key (the path may differ from Name after a rename).</summary>
@@ -539,6 +556,27 @@ namespace Cubuild
                 }
                 w.Write(DroppedItems.Count);
                 foreach (var drop in DroppedItems) w.Write(drop.Damage);
+                // v28 trailing extension. Keep v1-v27 layouts unchanged and identify the
+                // extension independently so a malformed/unsupported station payload is rejected.
+                w.Write(SmelterExtensionMagic);
+                w.Write(SmelterExtensionVersion);
+                w.Write(SmelterStations.Count);
+                foreach (var station in SmelterStations)
+                {
+                    w.Write(station.X);
+                    w.Write(station.Y);
+                    w.Write(station.Z);
+                    w.Write(station.StationBlockId);
+                    w.Write(station.InputItemId);
+                    w.Write(station.InputCount);
+                    w.Write(station.FuelItemId);
+                    w.Write(station.FuelCount);
+                    w.Write(station.OutputItemId);
+                    w.Write(station.OutputCount);
+                    w.Write(station.ActiveFuelId);
+                    w.Write(station.BurnTime);
+                    w.Write(station.Progress);
+                }
                 w.Flush();
             }
         }
@@ -1069,6 +1107,41 @@ namespace Cubuild
                     for (int i = 0; i < dropDamageCount; i++)
                         save.DroppedItems[i].Damage = ReadDamage(reader);
                 }
+                if (version >= 28)
+                {
+                    if (reader.ReadInt32() != SmelterExtensionMagic)
+                        throw new InvalidDataException("Missing v28 kiln/forge save extension.");
+                    int extensionVersion = reader.ReadInt32();
+                    if (extensionVersion != SmelterExtensionVersion)
+                        throw new InvalidDataException($"Unsupported kiln/forge save extension version {extensionVersion}.");
+                    int stationCount = reader.ReadInt32();
+                    if (stationCount < 0 || stationCount > 1_000_000)
+                        throw new InvalidDataException("Invalid kiln/forge station count in v28 world save.");
+                    var seenStations = new HashSet<(int X, int Y, int Z)>();
+                    for (int i = 0; i < stationCount; i++)
+                    {
+                        var station = new SavedSmelterStation
+                        {
+                            X = reader.ReadInt32(),
+                            Y = reader.ReadInt32(),
+                            Z = reader.ReadInt32(),
+                            StationBlockId = reader.ReadInt32(),
+                            InputItemId = reader.ReadInt32(),
+                            InputCount = reader.ReadInt32(),
+                            FuelItemId = reader.ReadInt32(),
+                            FuelCount = reader.ReadInt32(),
+                            OutputItemId = reader.ReadInt32(),
+                            OutputCount = reader.ReadInt32(),
+                            ActiveFuelId = reader.ReadInt32(),
+                            BurnTime = reader.ReadSingle(),
+                            Progress = reader.ReadSingle(),
+                        };
+                        if (!seenStations.Add((station.X, station.Y, station.Z)))
+                            throw new InvalidDataException("Duplicate kiln/forge coordinate in v28 world save.");
+                        ValidateSavedSmelterStation(station);
+                        save.SmelterStations.Add(station);
+                    }
+                }
                 return save;
             }
             catch (Exception ex)
@@ -1088,6 +1161,24 @@ namespace Cubuild
             int damage = reader.ReadInt32();
             if (damage < 0) throw new InvalidDataException("Negative tool damage in v27 world save.");
             return damage;
+        }
+
+        private static void ValidateSavedSmelterStation(SavedSmelterStation station)
+        {
+            int kilnId = BlockRegistry.GetId("kiln");
+            int forgeId = BlockRegistry.GetId("forge");
+            if (station.StationBlockId != kilnId && station.StationBlockId != forgeId)
+                throw new InvalidDataException("Invalid kiln/forge block id in v28 world save.");
+            static bool ValidSlot(int itemId, int count) => itemId >= 0 && count >= 0
+                && ((itemId == 0 && count == 0) || (itemId > 0 && count > 0));
+            if (!ValidSlot(station.InputItemId, station.InputCount)
+                || !ValidSlot(station.FuelItemId, station.FuelCount)
+                || !ValidSlot(station.OutputItemId, station.OutputCount)
+                || station.ActiveFuelId < 0
+                || !float.IsFinite(station.BurnTime) || station.BurnTime < 0f
+                || !float.IsFinite(station.Progress) || station.Progress < 0f || station.Progress > 1f
+                || (station.ActiveFuelId == 0 && station.BurnTime > 0f))
+                throw new InvalidDataException("Invalid kiln/forge state in v28 world save.");
         }
 
         private static bool IsRailVehicleType(string type)
