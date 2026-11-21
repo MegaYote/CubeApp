@@ -229,6 +229,10 @@ namespace Cubuild
             // them out sideways, or crushes them when boxed in.
             ResolvePlayerEmbedding(LocalPlayer, deltaSeconds);
 
+            // Internal-only: learn the player's home chunk cluster. No gameplay reads this yet.
+            if (IsAuthoritative && LocalPlayer.Health > 0)
+                Territory.Update(deltaSeconds, LocalPlayer.Position.X, LocalPlayer.Position.Z);
+
             // Third-person body yaw: the body lags the look direction (slowly while idle, faster
             // while moving/flying) so the head can swivel ahead of the body like a real person.
             if (LocalPlayer.Health > 0)

@@ -62,6 +62,12 @@ namespace Cubuild
         public PlayerState LocalPlayer = new();
 
         /// <summary>
+        /// INTERNAL, non-gameplay: quietly learns where the player spends most of their time
+        /// and latches a home territory once enough time has passed. Nothing reads this yet.
+        /// </summary>
+        public PlayerTerritoryTracker Territory { get; } = new();
+
+        /// <summary>
         /// The world's default spawn point (player EYE position, matching LocalPlayer.Position).
         /// Chosen once when a world starts (random safe spot near the origin on grass/sand); the
         /// camera returns here on respawn.
