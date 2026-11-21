@@ -9,10 +9,11 @@ Windows SmartScreen may warn that the app is unsigned; choose “More info” �
 1. Start both a Creative world and a Survival world; test the survival tool/ore/station loop.
 2. In Survival, mine gravel for flint, make primitive tools, progress through the kiln/forge,
    and check that under-tier picks do not harvest advanced ore.
-3. Try rails, ore carts, boats, stations, and ordinary world edits; verify they survive reloads.
-   Park an ore cart within 4.5 blocks of a forge and test **Load Cart** / **Store Output**.
-4. Open **Custom Blocks** from the title screen, create/place one, save, quit, and reload it.
-5. Optional: send a `.cubuild` save to another install and confirm its embedded custom blocks load.
+3. Try the progression ladder and stations: wood/flint/stone tools, kiln, forge, and the mason's bench.
+4. Try rail freight, boats, bombs and spikes. Park an ore cart within 4.5 blocks of a forge and test
+   **Load Cart** / **Store Output**; save/load with a linked train.
+5. Open **Custom Blocks** from the title screen, create/place one, save, quit, and reload it.
+6. Optional: send a `.cubuild` save to another install and confirm its embedded custom blocks load.
 
 ## Controls
 
@@ -69,6 +70,7 @@ Please include:
 
 - Multiplayer is unavailable; Survival is playable but unfinished.
 - Hunger and mob loot are not implemented yet; food still restores health only.
+- Ceramic, darkstone, rubber and the cloth/color palette blocks remain Creative-only for now.
 - Each kiln/forge keeps its own input, fuel, output, and processing state; processing continues while its chunk is loaded.
 - The Howler uses a temporary zombie appearance and has no dedicated scream audio yet.
 - Howler spawn targeting/cooldowns are being tuned; report unexpectedly frequent spawns.
