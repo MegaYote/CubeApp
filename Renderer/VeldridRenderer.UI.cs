@@ -593,7 +593,7 @@ namespace Cubuild.Renderer
         private void DrawSmeltWindow(Vector2 displaySize)
         {
             const float uiScale = UiLayout.Scale;
-            const float panelW = 176f, panelH = 86f;
+            const float panelW = 176f, panelH = 112f;
 
             // The inventory strip below the panel, same as the crafting window.
             const float invW = 190f * uiScale;
@@ -671,6 +671,13 @@ namespace Cubuild.Renderer
             DrawSmeltCellAt("sfue", fuelStack.ItemId, fuelStack.Count, fuelCell, cellSize, 1, uiScale, panelOffset, contentScreen, fg, fgTextCol);
             DrawSmeltCellAt("sout", outStack.ItemId, outStack.Count, outCell, cellSize, 2, uiScale, panelOffset, contentScreen, fg, fgTextCol);
 
+            // Freight actions occupy their own aligned row below the slots. Their hit targets
+            // use the same screen-space origin as the visible buttons.
+            DrawSmeltActionButton("smeltload", "LOAD CART", 8, panelTopLeft + new Vector2(6, 84) * uiScale,
+                new Vector2(80, 18) * uiScale, fg, fgTextCol);
+            DrawSmeltActionButton("smeltstore", "STORE OUTPUT", 9, panelTopLeft + new Vector2(90, 84) * uiScale,
+                new Vector2(80, 18) * uiScale, fg, fgTextCol);
+
             // Ghost preview of what the input will become, drawn in the empty output well.
             if (outStack.ItemId == 0 && _hud.SmeltOutputPreview > 0)
             {
@@ -737,6 +744,24 @@ namespace Cubuild.Renderer
             ImGui.SetCursorScreenPos(screenMin);
             DrawCraftingCellAt(id, itemId, count, screenMin, screenMax, 6, target,
                 1f * uiScale, 16f * uiScale, fg, fgTextCol);
+        }
+
+        private void DrawSmeltActionButton(string id, string label, int clickKind, Vector2 screenMin,
+            Vector2 size, ImDrawListPtr fg, uint textCol)
+        {
+            ImGui.SetCursorScreenPos(screenMin);
+            ImGui.InvisibleButton("##" + id, size);
+            if (ImGui.IsItemClicked(ImGuiMouseButton.Left)) _inventoryClicks.Enqueue((clickKind, 0, 0));
+
+            bool hovered = ImGui.IsItemHovered();
+            uint fill = ImGui.ColorConvertFloat4ToU32(hovered
+                ? new Vector4(0.38f, 0.48f, 0.52f, 1f)
+                : new Vector4(0.27f, 0.34f, 0.37f, 1f));
+            uint border = ImGui.ColorConvertFloat4ToU32(new Vector4(0.72f, 0.78f, 0.80f, 1f));
+            fg.AddRectFilled(screenMin, screenMin + size, fill, 4f);
+            fg.AddRect(screenMin, screenMin + size, border, 4f);
+            var labelSize = ImGui.CalcTextSize(label);
+            fg.AddText(screenMin + (size - labelSize) * 0.5f, textCol, label);
         }
 
         // Workbench crafting menu: the user's 111x49 design scaled 3x to match the

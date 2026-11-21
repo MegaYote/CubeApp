@@ -29,6 +29,18 @@ namespace Cubuild
         public override bool CanBeRidden => false;
 
         /// <summary>
+        /// A freight transfer may only use a truly parked cart: it must be grounded, have no
+        /// rail speed or residual off-rail velocity, and not be part of a coupled train. The
+        /// coupling check matters even while the train is stopped, since its locomotive could
+        /// start moving at any time.
+        /// </summary>
+        public bool IsSafelyParked => !Removed && !IsDead && OnGround && !Occupied
+            && Leader == null && Follower == null
+            && Math.Abs(Speed) <= 0.001f
+            && _velX * _velX + _velZ * _velZ <= 0.000001
+            && Math.Abs(_velY) <= 0.001;
+
+        /// <summary>
         /// Unlike the minecart, an ore cart has no rider pinned inside it, so it can safely take
         /// part in separation. That is the mechanism behind "walk into it to push it": the pass
         /// writes a world-space shove into _velX/_velZ, which the base loop folds into Speed.
@@ -120,6 +132,50 @@ namespace Cubuild
             var copy = new InventorySlot[CargoSlotCount];
             Array.Copy(_cargoSlots, copy, CargoSlotCount);
             return copy;
+        }
+
+        /// <summary>Removes up to <paramref name="count"/> matching, transferable cargo units.</summary>
+        public int TakeCargo(int slot, int itemId, int count)
+        {
+            if ((uint)slot >= CargoSlotCount || count <= 0 || ItemRegistry.WeightOf(itemId) <= 0)
+                return 0;
+            var cargo = _cargoSlots[slot];
+            if (cargo.ItemId != itemId || cargo.Count <= 0 || cargo.Damage != 0) return 0;
+            int taken = Math.Min(count, cargo.Count);
+            cargo.Count -= taken;
+            if (cargo.Count <= 0) _cargoSlots[slot] = default;
+            else _cargoSlots[slot] = cargo;
+            return taken;
+        }
+
+        /// <summary>
+        /// Stores as many transferable units as fit, filling matching stacks before empty
+        /// slots. Ore carts intentionally hold only weight-bearing items.
+        /// </summary>
+        public int StoreCargo(int itemId, int count)
+        {
+            if (itemId <= 0 || count <= 0 || ItemRegistry.WeightOf(itemId) <= 0) return 0;
+            int cap = Math.Min(GameWorld.MaxStackSize, ItemRegistry.StackSizeOf(itemId));
+            if (cap <= 0) return 0;
+
+            int remaining = count;
+            for (int i = 0; i < CargoSlotCount && remaining > 0; i++)
+            {
+                var cargo = _cargoSlots[i];
+                if (cargo.ItemId != itemId || cargo.Damage != 0 || cargo.Count >= cap) continue;
+                int add = Math.Min(remaining, cap - cargo.Count);
+                cargo.Count += add;
+                _cargoSlots[i] = cargo;
+                remaining -= add;
+            }
+            for (int i = 0; i < CargoSlotCount && remaining > 0; i++)
+            {
+                if (!_cargoSlots[i].IsEmpty) continue;
+                int add = Math.Min(remaining, cap);
+                _cargoSlots[i] = new InventorySlot { ItemId = itemId, Count = add };
+                remaining -= add;
+            }
+            return count - remaining;
         }
     }
 }

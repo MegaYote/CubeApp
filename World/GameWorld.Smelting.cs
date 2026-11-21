@@ -124,6 +124,135 @@ namespace Cubuild
             SmeltOpen = false;
         }
 
+        private const double FreightCartRange = 4.5;
+
+        private static string FreightItemLabel(int itemId)
+            => ItemRegistry.GetName(itemId).Replace('_', ' ');
+
+        /// <summary>Finds the closest safely parked ore cart beside the open station.</summary>
+        private OreCartEntity? FindNearbyFreightCart()
+        {
+            if (_openSmelterPosition is not { } stationPosition) return null;
+            double sx = stationPosition.X + 0.5;
+            double sy = stationPosition.Y + 0.5;
+            double sz = stationPosition.Z + 0.5;
+            double bestDistanceSq = FreightCartRange * FreightCartRange;
+            OreCartEntity? best = null;
+
+            foreach (var mob in Entities.Mobs)
+            {
+                if (mob is not OreCartEntity cart || !cart.IsSafelyParked) continue;
+                double dx = cart.Position.X - sx;
+                double dy = cart.Position.Y + cart.Height * 0.5 - sy;
+                double dz = cart.Position.Z - sz;
+                double distanceSq = dx * dx + dy * dy + dz * dz;
+                if (distanceSq > bestDistanceSq) continue;
+                bestDistanceSq = distanceSq;
+                best = cart;
+            }
+            return best;
+        }
+
+        private OreCartEntity? RequireNearbyFreightCart()
+        {
+            var cart = FindNearbyFreightCart();
+            if (cart == null) SmeltStatus = "No parked ore cart within 4.5 blocks.";
+            return cart;
+        }
+
+        /// <summary>Loads compatible, weight-bearing smeltable cargo into the active input.</summary>
+        public void LoadSmeltInputFromNearbyOreCart()
+        {
+            if (!SmeltOpen || CurrentSmelter == null) return;
+            var cart = RequireNearbyFreightCart();
+            if (cart == null) return;
+
+            var input = SmeltInput;
+            int inputId = input?.ItemId ?? 0;
+            int cap = inputId > 0
+                ? Math.Min(GameWorld.MaxStackSize, ItemRegistry.StackSizeOf(inputId))
+                : 0;
+            int room = inputId > 0 ? Math.Max(0, cap - input!.Value.Count) : int.MaxValue;
+            int loaded = 0, loadedItemId = 0;
+
+            for (int i = 0; i < OreCartEntity.CargoSlotCount && room > 0; i++)
+            {
+                var cargo = cart.CargoSlots[i];
+                if (cargo.ItemId <= 0 || cargo.Count <= 0 || cargo.Damage != 0
+                    || ItemRegistry.WeightOf(cargo.ItemId) <= 0
+                    || SmeltRegistry.Find(cargo.ItemId, SmeltStationName) == null
+                    || (inputId > 0 && cargo.ItemId != inputId)) continue;
+
+                if (inputId == 0)
+                {
+                    inputId = cargo.ItemId;
+                    cap = Math.Min(GameWorld.MaxStackSize, ItemRegistry.StackSizeOf(inputId));
+                    room = cap;
+                }
+                int take = Math.Min(cargo.Count, room);
+                if (take <= 0) continue;
+                // No world tick can interleave this UI action. Commit the station side only for
+                // the exact quantity the cart confirms it removed.
+                int removed = cart.TakeCargo(i, inputId, take);
+                if (removed <= 0) continue;
+                loaded += removed;
+                loadedItemId = inputId;
+                room -= removed;
+            }
+
+            if (loaded <= 0)
+            {
+                bool hasSmeltable = false;
+                for (int i = 0; i < OreCartEntity.CargoSlotCount; i++)
+                {
+                    var cargo = cart.CargoSlots[i];
+                    if (cargo.ItemId > 0 && cargo.Count > 0 && cargo.Damage == 0
+                        && ItemRegistry.WeightOf(cargo.ItemId) > 0
+                        && SmeltRegistry.Find(cargo.ItemId, SmeltStationName) != null)
+                    {
+                        hasSmeltable = true;
+                        break;
+                    }
+                }
+                SmeltStatus = input is { } occupied && hasSmeltable
+                    ? "Input is full or contains a different item."
+                    : hasSmeltable ? "No compatible cargo could be loaded."
+                    : "No compatible smeltable cargo in the parked cart.";
+                return;
+            }
+
+            int newCount = (input?.Count ?? 0) + loaded;
+            SetSmeltInput((loadedItemId, newCount));
+            SmeltStatus = $"Loaded {loaded} {FreightItemLabel(loadedItemId)} from ore cart.";
+        }
+
+        /// <summary>Stores as much finished output as fits in the nearby parked ore cart.</summary>
+        public void StoreSmeltOutputInNearbyOreCart()
+        {
+            if (!SmeltOpen || CurrentSmelter == null) return;
+            if (SmeltOutput is not { Count: > 0 } output)
+            {
+                SmeltStatus = "There is no finished output to store.";
+                return;
+            }
+            if (ItemRegistry.WeightOf(output.ItemId) <= 0)
+            {
+                SmeltStatus = "This output cannot be carried in an ore cart.";
+                return;
+            }
+
+            var cart = RequireNearbyFreightCart();
+            if (cart == null) return;
+            int stored = cart.StoreCargo(output.ItemId, output.Count);
+            if (stored <= 0)
+            {
+                SmeltStatus = "Ore cart cargo is full or incompatible.";
+                return;
+            }
+            SmeltOutput = output.Count > stored ? (output.ItemId, output.Count - stored) : null;
+            SmeltStatus = $"Stored {stored} {FreightItemLabel(output.ItemId)} in ore cart.";
+        }
+
         /// <summary>Changing the input item resets partial progress; adding/removing from
         /// the same stack keeps it.</summary>
         private void SetSmeltInput((int ItemId, int Count)? value)

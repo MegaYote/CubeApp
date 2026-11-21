@@ -348,6 +348,16 @@ namespace Cubuild
                                 World.SmeltClickSlot(click.Target, click.Button == 1);
                                 continue;
                             }
+                            if (click.Kind == 8)
+                            {
+                                World.LoadSmeltInputFromNearbyOreCart();
+                                continue;
+                            }
+                            if (click.Kind == 9)
+                            {
+                                World.StoreSmeltOutputInNearbyOreCart();
+                                continue;
+                            }
                             switch (click.Kind)
                             {
                                 case 0: // bag slot (target = slot index 0..39)

@@ -263,6 +263,8 @@ namespace Cubuild
                 || redClayId <= 0 || bricksId <= 0 || coalId <= 0)
                 throw new Exception("smelter selftest content IDs");
 
+            RunFreightCargoCapacityChecks(rawIronId);
+
             using var world = new GameWorld(2468, "SmelterSelfTest", 1, 1) { Mode = GameMode.Survival };
             const int x = 3, y = 80, z = 3;
             if (!world.Chunks.TrySetBlock(x, y, z, forgeId)
@@ -309,6 +311,34 @@ namespace Cubuild
             if (world.SmeltOutput is not { ItemId: var remainingOutput } || remainingOutput != bricksId)
                 throw new Exception("breaking one station changed another");
             world.CloseSmelter();
+        }
+
+        private static void RunFreightCargoCapacityChecks(int itemId)
+        {
+            var cart = new OreCartEntity(Point3D.Zero, 0f);
+            int stackCap = Math.Min(GameWorld.MaxStackSize, ItemRegistry.StackSizeOf(itemId));
+            int cargoCapacity = stackCap * OreCartEntity.CargoSlotCount;
+            int stored = cart.StoreCargo(itemId, cargoCapacity + 3);
+            if (stored != cargoCapacity)
+                throw new Exception("freight cargo stack/slot capacity");
+
+            int total = 0;
+            foreach (var slot in cart.CargoSlots)
+            {
+                if (slot.ItemId != itemId || slot.Count <= 0 || slot.Count > stackCap)
+                    throw new Exception("freight cargo stack compatibility");
+                total += slot.Count;
+            }
+            if (total != stored || cart.StoreCargo(itemId, 1) != 0)
+                throw new Exception("freight cargo over-capacity conservation");
+
+            int transferred = cart.TakeCargo(0, itemId, Math.Min(7, stackCap));
+            if (transferred <= 0 || cart.StoreCargo(itemId, transferred) != transferred)
+                throw new Exception("freight cargo round-trip transfer");
+            total = 0;
+            foreach (var slot in cart.CargoSlots) total += slot.Count;
+            if (total != stored)
+                throw new Exception("freight cargo transfer conservation");
         }
 
         private static void RunToolDurabilityInventoryChecks(int toolId)
