@@ -30,8 +30,7 @@ Windows SmartScreen may warn that the app is unsigned; choose “More info” �
 
 These bindings are intentionally disabled in this build: **F2, Enter, F3, F6, F7, F8, B, G, H, P, J, O, L, and /**.
 Chat and chat commands are unavailable. Multiplayer is disabled. Survival is unlocked but still
-in active development; hunger and tool durability are not implemented, mobs do not yet drop loot,
-and some progression/automation systems remain incomplete.
+in active development; tool durability now works, while hunger and mob drops remain unfinished.
 
 ## Custom blocks
 
@@ -50,7 +49,7 @@ and some progression/automation systems remain incomplete.
 - Runtime logs: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\logs`.
 - Native fallback libraries: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\native`.
 
-World saves use the v26 format. Older saves are upgraded when saved by this build. Loading a world
+World saves use the v27 format. Older saves are upgraded when saved by this build. Loading a world
 automatically imports any custom blocks embedded in that save that are not installed yet. Share a
 world by sending its `.cubuild` file; the custom block definitions travel inside it.
 
@@ -68,7 +67,10 @@ Please include:
 ## Known limitations
 
 - Multiplayer is unavailable; Survival is playable but unfinished.
-- Tool durability, hunger, mob loot, and persistent per-station kiln/forge inventories are not implemented yet.
+- Hunger and mob loot are not implemented yet; food still restores health only.
+- Kiln/forge inventory persistence is being completed; processing may not yet survive leaving or closing a station.
+- The Howler uses a temporary zombie appearance and has no dedicated scream audio yet.
+- The bluestone/shimmerrock charge loop is experimental and still needs hands-on balance testing.
 - Chat and commands are unavailable.
 - Custom blocks cannot be deleted or reordered yet.
 - Custom blocks are full cubes with six textures; no slabs, stairs, fluids, or custom shapes.
