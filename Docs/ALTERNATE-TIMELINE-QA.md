@@ -36,9 +36,9 @@ Run against the branch build only. Save data must resolve to
 - [ ] Active station processing pauses only when its world chunk is unloaded.
 - [ ] Falling sand/gravel saved in flight resumes and lands exactly once after reload, including when its destination chunk is temporarily unavailable.
 
-## Logistics / polish (pending)
+## Logistics / polish (manual regression pending)
 
-- [ ] Ore-cart freight transfers to and from a processing station without losing or duplicating stacks.
+- [ ] Park an uncoupled ore cart beside a forge: **Load Cart** moves valid raw ore into input; **Store Output** moves ingots/products back without losing or duplicating stacks.
 - [ ] A long rail route and linked train survive an autosave and manual save/load round trip.
 - [ ] Open every container at multiple window sizes / display scales; click hitboxes match the visible grid.
 - [ ] Recheck title screen, Creative sandbox, Survival start, old saves and custom-block palette.
