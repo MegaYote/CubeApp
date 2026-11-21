@@ -168,7 +168,7 @@ namespace Cubuild
                         }
                         try
                         {
-                            System.IO.File.AppendAllText("mesh_worker.log",
+                            System.IO.File.AppendAllText(UserDataPaths.GetLogFilePath("mesh_worker.log"),
                                 DateTime.Now + " mesh failed " + coords.X + "," + coords.Z + ": " + ex + Environment.NewLine);
                         }
                         catch { }

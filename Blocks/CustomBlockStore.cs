@@ -69,20 +69,10 @@ namespace Cubuild
         private static List<CustomBlockRecord> _records = new();
         private static List<CustomBlockHistoryEntry> _v21History = new();
         internal static string? DataDirectoryOverride { get; set; }
-        public static string DataDirectory => DataDirectoryOverride
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cubuild");
-        public static string FilePath
-        {
-            get
-            {
-                string path = Path.Combine(DataDirectory, "CustomContent", "custom_blocks.json");
-                string? processDirectory = Path.GetDirectoryName(Environment.ProcessPath);
-                if (!string.IsNullOrWhiteSpace(processDirectory))
-                    MigrateFileIfMissing(Path.Combine(processDirectory, "CustomContent", "custom_blocks.json"), path);
-                MigrateFileIfMissing(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CustomContent", "custom_blocks.json"), path);
-                return path;
-            }
-        }
+        public static string DataDirectory => DataDirectoryOverride ?? UserDataPaths.RootDirectory;
+        public static string FilePath => DataDirectoryOverride == null
+            ? UserDataPaths.CustomBlocksFile
+            : Path.Combine(DataDirectoryOverride, "CustomContent", "custom_blocks.json");
         public static IReadOnlyList<CustomBlockRecord> Records { get { lock (Gate) return _records.ToArray(); } }
         public static int Generation { get; private set; }
 
@@ -465,13 +455,6 @@ namespace Cubuild
                 File.Move(temp, path, true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
-        }
-
-        private static void MigrateFileIfMissing(string source, string destination)
-        {
-            if (File.Exists(destination) || !File.Exists(source)) return;
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            try { File.Copy(source, destination, false); } catch (IOException) { if (!File.Exists(destination)) throw; }
         }
 
         private static void ValidateCatalog(IReadOnlyList<CustomBlockRecord> records)

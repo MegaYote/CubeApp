@@ -88,9 +88,7 @@ namespace Cubuild
             if (forcedBackend.HasValue)
                 backendsToTry = new List<GraphicsBackend> { forcedBackend.Value };
 
-            string backendLogPath = System.IO.Path.Combine(
-                System.IO.Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory,
-                "Cubuild-backend.log");
+            string backendLogPath = UserDataPaths.GetLogFilePath("Cubuild-backend.log");
             void LogBackend(string line)
             {
                 try
@@ -393,7 +391,7 @@ namespace Cubuild
                 }
                 catch (Exception ex)
                 {
-                    try { System.IO.File.AppendAllText("app_error.log", DateTime.Now + " Tick error: " + ex + Environment.NewLine); } catch { }
+                    try { System.IO.File.AppendAllText(UserDataPaths.GetLogFilePath("app_error.log"), DateTime.Now + " Tick error: " + ex + Environment.NewLine); } catch { }
                 }
             }
 

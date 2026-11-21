@@ -51,7 +51,7 @@ namespace Cubuild
                     {
                         // A bad chunk must never kill the whole generation worker - otherwise new
                         // terrain silently stops generating while the game keeps running.
-                        try { System.IO.File.AppendAllText("chunkgen_worker.log", DateTime.Now + " gen failed: " + ex + Environment.NewLine); } catch { }
+                        try { System.IO.File.AppendAllText(UserDataPaths.GetLogFilePath("chunkgen_worker.log"), DateTime.Now + " gen failed: " + ex + Environment.NewLine); } catch { }
                     }
 
                     await Task.Delay(4, token).ConfigureAwait(false);

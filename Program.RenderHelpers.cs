@@ -166,7 +166,7 @@ namespace Cubuild
             }
             catch (Exception ex)
             {
-                try { System.IO.File.AppendAllText("gpu_init.log", DateTime.Now + " GPU init failed: " + ex + Environment.NewLine); } catch { }
+                try { System.IO.File.AppendAllText(UserDataPaths.GetLogFilePath("gpu_init.log"), DateTime.Now + " GPU init failed: " + ex + Environment.NewLine); } catch { }
                 gpuRenderer?.Dispose();
                 gpuRenderer = null;
                 window?.Close();

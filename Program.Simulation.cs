@@ -152,7 +152,7 @@ _wasCreativeBreakHeld = breakHeldNow;
                                     }
                                     catch (Exception ex)
                                     {
-                                        try { File.AppendAllText("creative_break_error.log", ex + Environment.NewLine); } catch { }
+                                        try { File.AppendAllText(UserDataPaths.GetLogFilePath("creative_break_error.log"), ex + Environment.NewLine); } catch { }
                                     }
                                 }
                             }

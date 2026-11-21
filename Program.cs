@@ -300,9 +300,7 @@ namespace Cubuild
                 using var stream = asm.GetManifestResourceStream(prefix + fileName);
                 if (stream == null) return;
 
-                string dir = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Cubuild", "native");
+                string dir = UserDataPaths.NativeDirectory;
                 System.IO.Directory.CreateDirectory(dir);
                 string target = System.IO.Path.Combine(dir, fileName);
                 if (!System.IO.File.Exists(target) ||
@@ -322,6 +320,12 @@ namespace Cubuild
             try
             {
                 PreloadNativeLibraries();
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "--profile-selftest") >= 0)
+                {
+                    string report = UserDataPaths.RunSelfCheck();
+                    Console.WriteLine(report);
+                    return;
+                }
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--save-selftest") >= 0)
                 {
                     RunSaveSelfTest();
@@ -340,9 +344,7 @@ namespace Cubuild
             {
                 try
                 {
-                    string logPath = System.IO.Path.Combine(
-                        System.IO.Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory,
-                        "Cubuild-crash.log");
+                    string logPath = UserDataPaths.GetLogFilePath("Cubuild-crash.log");
                     System.IO.File.WriteAllText(logPath, DateTime.Now + Environment.NewLine + ex);
                 }
                 catch { }
