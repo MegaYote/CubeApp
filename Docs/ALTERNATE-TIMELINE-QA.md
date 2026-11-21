@@ -7,7 +7,7 @@ Run against the branch build only. Save data must resolve to
 ## Current foundations
 
 - [ ] `--profile-selftest` reports the alternate profile path.
-- [ ] `--save-selftest` round-trips v26+ player/world-memory fields.
+- [ ] `--save-selftest` round-trips v29 player/world-memory, vehicle, tool, station, and falling-block fields.
 - [ ] Load a v24 normal-branch save from a copied file; normal source remains unchanged.
 - [ ] Save/reload a linked locomotive + cart + ore cart; links, speed, velocity and cargo persist.
 - [ ] Territory time/centre, attention heat, POIs, pending scheduler ticks and ground drops survive reload.
@@ -34,7 +34,7 @@ Run against the branch build only. Save data must resolve to
 - [ ] Tool breaks cleanly at maximum damage; creative mode never wears tools.
 - [ ] Each placed kiln/forge retains independent input, fuel, output and progress after closing/reloading.
 - [ ] Active station processing pauses only when its world chunk is unloaded.
-- [ ] Falling sand/gravel saved in flight resumes and lands exactly once after reload.
+- [ ] Falling sand/gravel saved in flight resumes and lands exactly once after reload, including when its destination chunk is temporarily unavailable.
 
 ## Logistics / polish (pending)
 
