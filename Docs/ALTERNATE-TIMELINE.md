@@ -19,8 +19,8 @@ and still play their own way.
    scheduled ecology, and important locations persist. These facts are initially quiet;
    later systems may consult them to create consequences and opportunities.
 2. **Materials have verbs, not just tiers.** A material should suggest a kind of action
-   or system it enables. Bluestone's battery/charge identity is a promising example, but
-   is explicitly parked until revived.
+   or system it enables. Bluestone becomes a stored-energy crystal that can connect
+   stations, shimmerrock and infrastructure.
 3. **Infrastructure creates freedom.** Carts, rails, boats, workstations, storage and
    future automation should remove friction and open routes, not just be decorative
    recipes.
@@ -54,8 +54,8 @@ claim or a sudden scripted event.
   important. Rebuild derived state from authoritative chunk data when practical.
 - Keep features data-driven where the game already uses JSON catalogs.
 - Make experimental changes only on this branch/worktree. `main` is the safe return point.
-- Do not implement the parked Howler concept or bluestone battery without deliberately
-  revisiting those ideas.
+- Howler and bluestone charge are active experiments in this branch. Keep their first
+  versions legible, bounded, and compatible with ordinary sandbox play.
 - Hunger remains deferred; food currently restores health only.
 
 ## Alternate-timeline arc
@@ -79,13 +79,15 @@ multiple existing systems serve the same fantasy, while keeping each milestone p
   not a temporary ride.
 - Make kiln/forge processing compatible with transport and station workflows.
 - Keep the existing manual crafting path available; automation is optional leverage.
+- Add a bluestone charge loop with shimmerrock as the first practical consumer; choose
+  the storage form to fit existing metadata, lighting, and save systems.
 
 ### 3. Let settlements become part of the world
 
 - Use internal territory, attention, POI and Steve refuge/project memory to recognize
   where the player and settlers have actually established themselves.
 - Let existing hostile ecology respond gradually and legibly to activity, without fixed
-  escalating wave schedules or the parked Howler.
+  escalating wave schedules; add the ground-bound Howler as a rare alarm/support threat.
 - Make settlers recognize useful places and contribute with existing build/craft/gather
   behaviors before inventing a parallel NPC quest system.
 
@@ -99,9 +101,7 @@ multiple existing systems serve the same fantasy, while keeping each milestone p
 The roadmap can grow further. Scope is intentionally broad, but additions must connect
 to the world's existing simulation and remain independently testable.
 
-## Parking lot
+## Still parked
 
-- Bluestone as a charge-storing crystal / battery, with shimmerrock as a lamp or charge
-  indicator. See `Docs/PARKED-IDEAS.md`.
-- The Howler alarm/support enemy concept. It is parked and not part of this first pass.
-- Hunger textures and hunger mechanics. User wants to defer implementation.
+- Hunger textures and hunger mechanics. User wants to defer implementation; food remains
+  health restoration only until that system is deliberately revived.
