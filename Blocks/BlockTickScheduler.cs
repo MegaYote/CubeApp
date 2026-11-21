@@ -91,6 +91,48 @@ namespace Cubuild
             _interaction.Resolve(x, y, z);
         }
 
+        public readonly record struct PendingSnapshot(int X, int Y, int Z, int DueTick);
+
+        /// <summary>Snapshot of all pending scheduled ticks, for saving.</summary>
+        public IReadOnlyList<PendingSnapshot> ExportPending()
+        {
+            var list = new List<PendingSnapshot>(_pending.Count);
+            foreach (var bucket in _pending.Values)
+            {
+                foreach (var kv in bucket)
+                    list.Add(new PendingSnapshot(kv.Key.x, kv.Key.y, kv.Key.z, kv.Value));
+            }
+            return list;
+        }
+
+        /// <summary>Restore a saved schedule. Entries whose due tick already passed fire on
+        /// the next simulation tick.</summary>
+        public void ImportPending(int currentTick, IEnumerable<PendingSnapshot> entries)
+        {
+            _pending.Clear();
+            _queue.Clear();
+            _tick = Math.Max(0, currentTick);
+            _accumulator = 0.0;
+
+            if (entries == null) return;
+            foreach (var entry in entries)
+            {
+                if (entry.DueTick < 0) continue;
+                var key = ChunkManager.GetChunkKeyForWorldPosition(entry.X, entry.Y, entry.Z);
+                if (!_pending.TryGetValue(key, out var bucket))
+                {
+                    bucket = new Dictionary<(int x, int y, int z), int>();
+                    _pending[key] = bucket;
+                }
+
+                var cell = (entry.X, entry.Y, entry.Z);
+                if (bucket.TryGetValue(cell, out int existing) && existing <= entry.DueTick)
+                    continue;
+                bucket[cell] = entry.DueTick;
+                _queue.Enqueue((entry.DueTick, entry.X, entry.Y, entry.Z), entry.DueTick);
+            }
+        }
+
         /// <summary>
         /// Wakes the per-block simulations around a cell WITHOUT re-running fluid contact. Used by
         /// the interaction after it converts a cell: the spectators still need to re-evaluate, but

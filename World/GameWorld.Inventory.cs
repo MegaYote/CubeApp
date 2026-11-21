@@ -48,6 +48,67 @@ namespace Cubuild
         private readonly List<DroppedItem> _droppedItems = new();
         private readonly List<ItemDropRenderData> _itemDropRenderScratch = new();
         public IReadOnlyList<DroppedItem> DroppedItems => _droppedItems;
+
+        /// <summary>Snapshot ordinary ground drops for the save file. Trade parcels are
+        /// transient and stay out.</summary>
+        public List<SavedDroppedItem> CaptureDroppedItems()
+        {
+            var list = new List<SavedDroppedItem>(_droppedItems.Count);
+            foreach (var d in _droppedItems)
+            {
+                if (d.IsTradeParcel || d.ItemId <= 0 || d.Count <= 0) continue;
+                list.Add(new SavedDroppedItem
+                {
+                    ItemId = d.ItemId,
+                    Count = d.Count,
+                    X = d.Position.X,
+                    Y = d.Position.Y,
+                    Z = d.Position.Z,
+                    VelocityX = d.Velocity.X,
+                    VelocityY = d.Velocity.Y,
+                    VelocityZ = d.Velocity.Z,
+                    Age = d.Age,
+                    RotX = d.RotX,
+                    RotY = d.RotY,
+                    RotZ = d.RotZ,
+                    RotW = d.RotW,
+                    SpinAxisX = d.SpinAxisX,
+                    SpinAxisY = d.SpinAxisY,
+                    SpinAxisZ = d.SpinAxisZ,
+                    SpinSpeed = d.SpinSpeed,
+                    FlyTime = d.FlyTime,
+                });
+            }
+            return list;
+        }
+
+        public void RestoreDroppedItems(IEnumerable<SavedDroppedItem>? items)
+        {
+            _droppedItems.Clear();
+            if (items == null) return;
+            foreach (var s in items)
+            {
+                if (s.ItemId <= 0 || s.Count <= 0) continue;
+                if (s.Age >= ItemDropDespawnTime) continue;
+                _droppedItems.Add(new DroppedItem
+                {
+                    ItemId = s.ItemId,
+                    Count = s.Count,
+                    Position = new Point3D(s.X, s.Y, s.Z),
+                    Velocity = new Point3D(s.VelocityX, s.VelocityY, s.VelocityZ),
+                    Age = Math.Max(0f, s.Age),
+                    RotX = s.RotX,
+                    RotY = s.RotY,
+                    RotZ = s.RotZ,
+                    RotW = s.RotW,
+                    SpinAxisX = s.SpinAxisX,
+                    SpinAxisY = s.SpinAxisY,
+                    SpinAxisZ = s.SpinAxisZ,
+                    SpinSpeed = s.SpinSpeed,
+                    FlyTime = Math.Max(0f, s.FlyTime),
+                });
+            }
+        }
         /// <summary>Reusable render snapshot of all current drops (no per-frame allocation).</summary>
         public IReadOnlyList<ItemDropRenderData> ItemDropRenderData
         {

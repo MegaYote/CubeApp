@@ -62,14 +62,7 @@ namespace Cubuild
             if (!_kindByBlock.TryGetValue(blockId, out var kind))
                 return;
 
-            var poi = new PointOfInterest(kind, x, y, z);
-            _byPosition[(x, y, z)] = poi;
-            if (!_byChunk.TryGetValue(poi.Chunk, out var list))
-            {
-                list = new List<PointOfInterest>();
-                _byChunk[poi.Chunk] = list;
-            }
-            list.Add(poi);
+            Add(new PointOfInterest(kind, x, y, z));
         }
 
         public void RemoveAt(int x, int y, int z)
@@ -104,6 +97,31 @@ namespace Cubuild
         {
             _byPosition.Clear();
             _byChunk.Clear();
+        }
+
+        public IReadOnlyList<PointOfInterest> Export()
+            => new List<PointOfInterest>(_byPosition.Values);
+
+        public void Import(IEnumerable<PointOfInterest> pois)
+        {
+            Reset();
+            if (pois == null) return;
+            foreach (var poi in pois)
+            {
+                if (!Enum.IsDefined(poi.Kind)) continue;
+                Add(poi);
+            }
+        }
+
+        private void Add(PointOfInterest poi)
+        {
+            _byPosition[(poi.X, poi.Y, poi.Z)] = poi;
+            if (!_byChunk.TryGetValue(poi.Chunk, out var list))
+            {
+                list = new List<PointOfInterest>();
+                _byChunk[poi.Chunk] = list;
+            }
+            list.Add(poi);
         }
 
         private void Register(string id, PoiKind kind)

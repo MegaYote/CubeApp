@@ -89,6 +89,27 @@ namespace Cubuild
         public long DueWorldTime;
     }
 
+    /// <summary>v25: one chunk's accumulated player time (territory tracker).</summary>
+    public readonly record struct SavedChunkTime(int X, int Z, double Seconds);
+
+    /// <summary>v25: one chunk's attention heat and its last-update timestamp.</summary>
+    public readonly record struct SavedAttentionEntry(int X, int Z, double Score, double LastUpdate);
+
+    /// <summary>v25: one pending scheduled block tick.</summary>
+    public readonly record struct SavedSchedulerTick(int X, int Y, int Z, int DueTick);
+
+    /// <summary>v25: one ordinary ground drop.</summary>
+    public sealed class SavedDroppedItem
+    {
+        public int ItemId, Count;
+        public double X, Y, Z;
+        public double VelocityX, VelocityY, VelocityZ;
+        public float Age;
+        public float RotX, RotY, RotZ, RotW;
+        public float SpinAxisX, SpinAxisY, SpinAxisZ, SpinSpeed;
+        public float FlyTime;
+    }
+
     /// <summary>
     /// One world save: header (name/seed), player state, modified chunks (full arrays or v13
     /// sparse deltas), and mob state. Serialized to a Deflate-compressed .cubuild file.
@@ -96,7 +117,7 @@ namespace Cubuild
     public sealed class WorldSave
     {
         public const string Magic = "CUBW";
-        public const int Version = 24;
+        public const int Version = 25;
         /// <summary>Binary version read from disk; new/in-memory saves use the current version.</summary>
         public int FileVersion = Version;
         /// <summary>v24 custom-content manifest version (v21-v23 used 1, 2, or 3).</summary>
@@ -111,6 +132,18 @@ namespace Cubuild
         public List<CustomBlockRecord> CustomBlocks = new();
         /// <summary>Ordered UID + content-hash signature for staged-save verification.</summary>
         public string CustomPaletteSignature => CustomBlockStore.PaletteSignatureForRecords(CustomBlocks, CustomBlocks.Count);
+
+        // ---- v25 internal world memory -------------------------------------------------
+        public double TerritoryTotalSeconds;
+        public bool TerritoryEstablished;
+        public int TerritoryCenterX, TerritoryCenterZ;
+        public List<SavedChunkTime> TerritoryTime = new();
+        public double AttentionNow;
+        public List<SavedAttentionEntry> AttentionEntries = new();
+        public List<PointOfInterest> PointsOfInterest = new();
+        public int SchedulerTick;
+        public List<SavedSchedulerTick> SchedulerPending = new();
+        public List<SavedDroppedItem> DroppedItems = new();
 
         public string Name = "World 1";
         /// <summary>Runtime-only save-file key (the path may differ from Name after a rename).</summary>
@@ -398,6 +431,66 @@ namespace Cubuild
                 // Palette identity over the ordered embedded (UID, content hash) pairs. This is
                 // verified on read and compared by staged-save semantic verification.
                 w.Write(CustomPaletteSignature);
+                // v25: internal world memory, scheduler, and ground drops.
+                w.Write(TerritoryTotalSeconds);
+                w.Write(TerritoryEstablished);
+                w.Write(TerritoryCenterX);
+                w.Write(TerritoryCenterZ);
+                w.Write(TerritoryTime.Count);
+                foreach (var t in TerritoryTime)
+                {
+                    w.Write(t.X);
+                    w.Write(t.Z);
+                    w.Write(t.Seconds);
+                }
+                w.Write(AttentionNow);
+                w.Write(AttentionEntries.Count);
+                foreach (var a in AttentionEntries)
+                {
+                    w.Write(a.X);
+                    w.Write(a.Z);
+                    w.Write(a.Score);
+                    w.Write(a.LastUpdate);
+                }
+                w.Write(PointsOfInterest.Count);
+                foreach (var poi in PointsOfInterest)
+                {
+                    w.Write((int)poi.Kind);
+                    w.Write(poi.X);
+                    w.Write(poi.Y);
+                    w.Write(poi.Z);
+                }
+                w.Write(SchedulerTick);
+                w.Write(SchedulerPending.Count);
+                foreach (var t in SchedulerPending)
+                {
+                    w.Write(t.X);
+                    w.Write(t.Y);
+                    w.Write(t.Z);
+                    w.Write(t.DueTick);
+                }
+                w.Write(DroppedItems.Count);
+                foreach (var d in DroppedItems)
+                {
+                    w.Write(d.ItemId);
+                    w.Write(d.Count);
+                    w.Write(d.X);
+                    w.Write(d.Y);
+                    w.Write(d.Z);
+                    w.Write(d.VelocityX);
+                    w.Write(d.VelocityY);
+                    w.Write(d.VelocityZ);
+                    w.Write(d.Age);
+                    w.Write(d.RotX);
+                    w.Write(d.RotY);
+                    w.Write(d.RotZ);
+                    w.Write(d.RotW);
+                    w.Write(d.SpinAxisX);
+                    w.Write(d.SpinAxisY);
+                    w.Write(d.SpinAxisZ);
+                    w.Write(d.SpinSpeed);
+                    w.Write(d.FlyTime);
+                }
                 w.Flush();
             }
         }
@@ -748,10 +841,118 @@ namespace Cubuild
                             throw new InvalidDataException("Invalid custom block ID identity in world save.");
                     }
                 }
+                if (version >= 25)
+                {
+                    save.TerritoryTotalSeconds = reader.ReadDouble();
+                    save.TerritoryEstablished = reader.ReadBoolean();
+                    save.TerritoryCenterX = reader.ReadInt32();
+                    save.TerritoryCenterZ = reader.ReadInt32();
+
+                    int territoryCount = reader.ReadInt32();
+                    if (territoryCount < 0 || territoryCount > 200_000)
+                        throw new InvalidDataException("Invalid territory chunk count in v25 world save.");
+                    for (int i = 0; i < territoryCount; i++)
+                    {
+                        int x = reader.ReadInt32();
+                        int z = reader.ReadInt32();
+                        double seconds = reader.ReadDouble();
+                        if (!double.IsFinite(seconds) || seconds < 0.0)
+                            throw new InvalidDataException("Invalid territory time in v25 world save.");
+                        save.TerritoryTime.Add(new SavedChunkTime(x, z, seconds));
+                    }
+
+                    save.AttentionNow = reader.ReadDouble();
+                    int attentionCount = reader.ReadInt32();
+                    if (attentionCount < 0 || attentionCount > 200_000)
+                        throw new InvalidDataException("Invalid attention chunk count in v25 world save.");
+                    for (int i = 0; i < attentionCount; i++)
+                    {
+                        int x = reader.ReadInt32();
+                        int z = reader.ReadInt32();
+                        double score = reader.ReadDouble();
+                        double last = reader.ReadDouble();
+                        if (!double.IsFinite(score) || !double.IsFinite(last))
+                            throw new InvalidDataException("Invalid attention entry in v25 world save.");
+                        save.AttentionEntries.Add(new SavedAttentionEntry(x, z, score, last));
+                    }
+
+                    int poiCount = reader.ReadInt32();
+                    if (poiCount < 0 || poiCount > 100_000)
+                        throw new InvalidDataException("Invalid POI count in v25 world save.");
+                    for (int i = 0; i < poiCount; i++)
+                    {
+                        int kind = reader.ReadInt32();
+                        int x = reader.ReadInt32();
+                        int y = reader.ReadInt32();
+                        int z = reader.ReadInt32();
+                        if (!Enum.IsDefined(typeof(PoiKind), kind))
+                            throw new InvalidDataException("Invalid POI kind in v25 world save.");
+                        save.PointsOfInterest.Add(new PointOfInterest((PoiKind)kind, x, y, z));
+                    }
+
+                    save.SchedulerTick = reader.ReadInt32();
+                    int pendingCount = reader.ReadInt32();
+                    if (pendingCount < 0 || pendingCount > 500_000)
+                        throw new InvalidDataException("Invalid scheduled tick count in v25 world save.");
+                    for (int i = 0; i < pendingCount; i++)
+                    {
+                        int x = reader.ReadInt32();
+                        int y = reader.ReadInt32();
+                        int z = reader.ReadInt32();
+                        int due = reader.ReadInt32();
+                        if (due < 0) throw new InvalidDataException("Invalid scheduled tick due time in v25 world save.");
+                        save.SchedulerPending.Add(new SavedSchedulerTick(x, y, z, due));
+                    }
+
+                    int dropCount = reader.ReadInt32();
+                    if (dropCount < 0 || dropCount > 10_000)
+                        throw new InvalidDataException("Invalid dropped item count in v25 world save.");
+                    for (int i = 0; i < dropCount; i++)
+                    {
+                        var drop = new SavedDroppedItem
+                        {
+                            ItemId = reader.ReadInt32(),
+                            Count = reader.ReadInt32(),
+                            X = reader.ReadDouble(),
+                            Y = reader.ReadDouble(),
+                            Z = reader.ReadDouble(),
+                            VelocityX = reader.ReadDouble(),
+                            VelocityY = reader.ReadDouble(),
+                            VelocityZ = reader.ReadDouble(),
+                            Age = reader.ReadSingle(),
+                            RotX = reader.ReadSingle(),
+                            RotY = reader.ReadSingle(),
+                            RotZ = reader.ReadSingle(),
+                            RotW = reader.ReadSingle(),
+                            SpinAxisX = reader.ReadSingle(),
+                            SpinAxisY = reader.ReadSingle(),
+                            SpinAxisZ = reader.ReadSingle(),
+                            SpinSpeed = reader.ReadSingle(),
+                            FlyTime = reader.ReadSingle(),
+                        };
+                        if (drop.ItemId <= 0 || drop.Count <= 0)
+                            continue;
+                        if (!double.IsFinite(drop.X) || !double.IsFinite(drop.Y) || !double.IsFinite(drop.Z)
+                            || !double.IsFinite(drop.VelocityX) || !double.IsFinite(drop.VelocityY) || !double.IsFinite(drop.VelocityZ)
+                            || !float.IsFinite(drop.Age) || !float.IsFinite(drop.RotX) || !float.IsFinite(drop.RotY)
+                            || !float.IsFinite(drop.RotZ) || !float.IsFinite(drop.RotW)
+                            || !float.IsFinite(drop.SpinAxisX) || !float.IsFinite(drop.SpinAxisY)
+                            || !float.IsFinite(drop.SpinAxisZ) || !float.IsFinite(drop.SpinSpeed)
+                            || !float.IsFinite(drop.FlyTime))
+                            throw new InvalidDataException("Invalid dropped item entry in v25 world save.");
+                        save.DroppedItems.Add(drop);
+                    }
+                }
                 return save;
             }
-            catch
+            catch (Exception ex)
             {
+                try
+                {
+                    File.AppendAllText(Path.Combine(Path.GetTempPath(), "cubuild_save_load_error.txt"),
+                        DateTime.Now + Environment.NewLine + ex + Environment.NewLine);
+                }
+                catch { }
                 return null;
             }
         }

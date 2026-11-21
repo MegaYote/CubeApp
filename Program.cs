@@ -322,6 +322,17 @@ namespace Cubuild
             try
             {
                 PreloadNativeLibraries();
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "--save-selftest") >= 0)
+                {
+                    RunSaveSelfTest();
+                    return;
+                }
+                int loadtestIndex = Array.IndexOf(Environment.GetCommandLineArgs(), "--save-loadtest");
+                if (loadtestIndex >= 0 && loadtestIndex + 1 < Environment.GetCommandLineArgs().Length)
+                {
+                    RunSaveLoadTest(Environment.GetCommandLineArgs()[loadtestIndex + 1]);
+                    return;
+                }
                 using var app = new Program();
                 app.Run();
             }

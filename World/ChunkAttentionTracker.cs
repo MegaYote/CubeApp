@@ -109,6 +109,35 @@ namespace Cubuild
             return list;
         }
 
+        public readonly record struct EntrySnapshot(ChunkColumn Chunk, double Score, double LastUpdate);
+
+        public IReadOnlyList<EntrySnapshot> ExportEntries()
+        {
+            var list = new List<EntrySnapshot>(_chunks.Count);
+            foreach (var kv in _chunks)
+                list.Add(new EntrySnapshot(kv.Key, kv.Value.Score, kv.Value.LastUpdate));
+            return list;
+        }
+
+        public void Import(double now, IEnumerable<EntrySnapshot> entries)
+        {
+            Reset();
+            _now = Math.Max(0.0, now);
+            _nextPrune = _now + PruneIntervalSeconds;
+
+            if (entries == null) return;
+            foreach (var entry in entries)
+            {
+                if (entry.Score <= 0.0 || double.IsNaN(entry.Score) || double.IsInfinity(entry.Score))
+                    continue;
+                _chunks[entry.Chunk] = new Entry
+                {
+                    Score = Math.Min(MaxScore, entry.Score),
+                    LastUpdate = Math.Clamp(entry.LastUpdate, 0.0, _now),
+                };
+            }
+        }
+
         public void Reset()
         {
             _chunks.Clear();

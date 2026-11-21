@@ -144,6 +144,26 @@ namespace Cubuild
                 save.Chunks.Add(chunkSnapshot);
             }
             save.Mobs = world.Entities.SaveMobs();
+            save.TerritoryTotalSeconds = world.Territory.TotalTrackedSeconds;
+            save.TerritoryEstablished = world.Territory.HasTerritory;
+            var territoryCenter = world.Territory.TerritoryCenter;
+            save.TerritoryCenterX = territoryCenter?.X ?? 0;
+            save.TerritoryCenterZ = territoryCenter?.Z ?? 0;
+            save.TerritoryTime = new List<SavedChunkTime>();
+            foreach (var t in world.Territory.ExportTime())
+                save.TerritoryTime.Add(new SavedChunkTime(t.Chunk.X, t.Chunk.Z, t.Seconds));
+
+            save.AttentionNow = world.Attention.TotalSeconds;
+            save.AttentionEntries = new List<SavedAttentionEntry>();
+            foreach (var a in world.Attention.ExportEntries())
+                save.AttentionEntries.Add(new SavedAttentionEntry(a.Chunk.X, a.Chunk.Z, a.Score, a.LastUpdate));
+
+            save.PointsOfInterest = new List<PointOfInterest>(world.PointsOfInterest.Export());
+            save.SchedulerTick = world.BlockTicks.CurrentTick;
+            save.SchedulerPending = new List<SavedSchedulerTick>();
+            foreach (var t in world.BlockTicks.ExportPending())
+                save.SchedulerPending.Add(new SavedSchedulerTick(t.X, t.Y, t.Z, t.DueTick));
+            save.DroppedItems = world.CaptureDroppedItems();
             return save;
         }
 
@@ -451,6 +471,29 @@ namespace Cubuild
             if (save.FileVersion >= 14) world.RestoreBombFuses(save.BombFuses);
             if (save.FileVersion >= 15) world.RestoreBombProjectiles(save.BombProjectiles);
             world.Entities.LoadMobs(save.Mobs);
+            if (save.FileVersion >= 25)
+            {
+                var center = save.TerritoryEstablished
+                    ? new ChunkColumn(save.TerritoryCenterX, save.TerritoryCenterZ) : (ChunkColumn?)null;
+                var territoryTime = new List<PlayerTerritoryTracker.TimeSnapshot>(save.TerritoryTime.Count);
+                foreach (var t in save.TerritoryTime)
+                    territoryTime.Add(new PlayerTerritoryTracker.TimeSnapshot(new ChunkColumn(t.X, t.Z), t.Seconds));
+                world.Territory.Import(save.TerritoryTotalSeconds, save.TerritoryEstablished, center, territoryTime);
+
+                var attention = new List<ChunkAttentionTracker.EntrySnapshot>(save.AttentionEntries.Count);
+                foreach (var a in save.AttentionEntries)
+                    attention.Add(new ChunkAttentionTracker.EntrySnapshot(new ChunkColumn(a.X, a.Z), a.Score, a.LastUpdate));
+                world.Attention.Import(save.AttentionNow, attention);
+
+                world.PointsOfInterest.Import(save.PointsOfInterest);
+
+                var pending = new List<BlockTickScheduler.PendingSnapshot>(save.SchedulerPending.Count);
+                foreach (var t in save.SchedulerPending)
+                    pending.Add(new BlockTickScheduler.PendingSnapshot(t.X, t.Y, t.Z, t.DueTick));
+                world.BlockTicks.ImportPending(save.SchedulerTick, pending);
+
+                world.RestoreDroppedItems(save.DroppedItems);
+            }
             world.LinkedPositiveXWorld = save.LinkedPositiveXWorld ?? "";
             world.LinkedNegativeXWorld = save.LinkedNegativeXWorld ?? "";
             world.LinkedPositiveZWorld = save.LinkedPositiveZWorld ?? "";
@@ -589,6 +632,8 @@ namespace Cubuild
                 mob.SteveMaterialItemId = Remap(mob.SteveMaterialItemId);
                 mob.StevePlanMaterialItemId = Remap(mob.StevePlanMaterialItemId);
             }
+            foreach (var drop in save.DroppedItems)
+                drop.ItemId = Remap(drop.ItemId);
         }
 
         private static void ValidateLegacyStockBlockIds(WorldSave save)

@@ -66,6 +66,47 @@ namespace Cubuild
         /// <summary>Snapshot of per-chunk time, for debugging/tools only.</summary>
         public IReadOnlyDictionary<ChunkColumn, double> TimeByChunk => _timeByChunk;
 
+        public readonly record struct TimeSnapshot(ChunkColumn Chunk, double Seconds);
+
+        public IReadOnlyList<TimeSnapshot> ExportTime()
+        {
+            var list = new List<TimeSnapshot>(_timeByChunk.Count);
+            foreach (var kv in _timeByChunk)
+                list.Add(new TimeSnapshot(kv.Key, kv.Value));
+            return list;
+        }
+
+        /// <summary>Restore a saved tracker. Recomputes the most-visited chunk from the time
+        /// map; an established territory is rebuilt from its saved centre.</summary>
+        public void Import(double totalSeconds, bool hasTerritory, ChunkColumn? center,
+            IEnumerable<TimeSnapshot> time)
+        {
+            Reset();
+            TotalTrackedSeconds = Math.Max(0.0, totalSeconds);
+
+            if (time != null)
+            {
+                foreach (var entry in time)
+                {
+                    if (entry.Seconds <= 0.0 || double.IsNaN(entry.Seconds) || double.IsInfinity(entry.Seconds))
+                        continue;
+                    _timeByChunk[entry.Chunk] = entry.Seconds;
+                    if (entry.Seconds > _bestChunkSeconds)
+                    {
+                        _bestChunkSeconds = entry.Seconds;
+                        _bestChunk = entry.Chunk;
+                    }
+                }
+            }
+
+            if (hasTerritory && center.HasValue)
+            {
+                MarkTerritory(center.Value.X, center.Value.Z);
+                TerritoryCenter = center;
+                HasTerritory = true;
+            }
+        }
+
         /// <summary>Call once per simulation tick with the player's world X/Z and delta time.
         /// Y is ignored: territory is a chunk-column concept.</summary>
         public void Update(double deltaSeconds, double worldX, double worldZ)
@@ -176,6 +217,17 @@ namespace Cubuild
             int centerX = (int)Math.Round(sumX / sumWeight);
             int centerZ = (int)Math.Round(sumZ / sumWeight);
 
+            MarkTerritory(centerX, centerZ);
+
+            _homeCluster.Clear();
+            _homeCluster.AddRange(cluster);
+
+            TerritoryCenter = new ChunkColumn(centerX, centerZ);
+            HasTerritory = true;
+        }
+
+        private void MarkTerritory(int centerX, int centerZ)
+        {
             _territory.Clear();
             for (int dz = -TerritoryRadiusChunks; dz <= TerritoryRadiusChunks; dz++)
             {
@@ -187,12 +239,6 @@ namespace Cubuild
                     _territory.Add(new ChunkColumn(centerX + dx, centerZ + dz));
                 }
             }
-
-            _homeCluster.Clear();
-            _homeCluster.AddRange(cluster);
-
-            TerritoryCenter = new ChunkColumn(centerX, centerZ);
-            HasTerritory = true;
         }
     }
 }
