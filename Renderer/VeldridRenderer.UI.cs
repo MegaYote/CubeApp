@@ -72,7 +72,7 @@ namespace Cubuild.Renderer
             if (survival && _hud.BagSlots == null) return;
 
             bool textured = survival && _inventoryImGuiId != IntPtr.Zero;
-            const float uiScale = 3.0f;
+            const float uiScale = UiLayout.Scale;
 
             // Saved grid geometry from the textured E-menu branch, used to snap the cursor-held
             // stack to the same pixel grid as the painted slots.
@@ -93,8 +93,9 @@ namespace Cubuild.Renderer
                 winW = Math.Min(680, displaySize.X - 32);
                 winH = Math.Min(520, displaySize.Y - 64);
             }
-            float winX = (displaySize.X - winW) / 2f;
-            float winY = Math.Max(30f, (displaySize.Y - winH) / 2f); // centered, like the crafting menu
+            var invWinPos = UiLayout.Center(displaySize, new Vector2(winW, winH));
+            float winX = invWinPos.X;
+            float winY = Math.Max(30f, invWinPos.Y); // centered, like the crafting menu
 
             // Full-screen semi-transparent gray overlay - dims the game world, hotbar, and
             // healthbar behind the inventory, exactly the way Minecraft does.
@@ -585,15 +586,16 @@ namespace Cubuild.Renderer
         // Layout is in design pixels at the same 3x scale as the other panels.
         private void DrawSmeltWindow(Vector2 displaySize)
         {
-            const float uiScale = 3.0f;
+            const float uiScale = UiLayout.Scale;
             const float panelW = 176f, panelH = 86f;
 
             // The inventory strip below the panel, same as the crafting window.
             const float invW = 190f * uiScale;
             float winW = Math.Max(invW, panelW * uiScale);
             float winH = panelH * uiScale + 24f + 111f * uiScale + 24f;
-            float winX = (displaySize.X - winW) / 2f;
-            float winY = Math.Max(30f, (displaySize.Y - winH) / 2f);
+            var smeltWinPos = UiLayout.Center(displaySize, new Vector2(winW, winH));
+            float winX = smeltWinPos.X;
+            float winY = Math.Max(30f, smeltWinPos.Y);
             Vector2 panelOffset = new((winW - panelW * uiScale) * 0.5f, 0f);
 
             var fgOverlay = ImGui.GetForegroundDrawList();
@@ -745,7 +747,7 @@ namespace Cubuild.Renderer
             // The mason's bench is the only station that gets the copper panel art.
             int _masonsWorkbenchId = BlockRegistry.GetId("masons_workbench");
             // Same scale as the survival E-menu (3x) so both panels feel identical.
-            const float uiScale = 3.0f;
+            const float uiScale = UiLayout.Scale;
             // A table shows the 3x3 panel (129x66), the pack shows the 2x2 one (111x49).
             bool big = _hud.CraftingGridSize >= 3;
             float imgW = big ? 129f : 111f;
@@ -758,8 +760,9 @@ namespace Cubuild.Renderer
             const float invW = 190f * uiScale;
             float winW = invW;
             float winH = imgH * uiScale + 24f + 111f * uiScale + 24f;
-            float winX = (displaySize.X - winW) / 2f;
-            float winY = Math.Max(30f, (displaySize.Y - winH) / 2f);
+            var winPos = UiLayout.Center(displaySize, new Vector2(winW, winH));
+            float winX = winPos.X;
+            float winY = Math.Max(30f, winPos.Y);
             // Panel art sits centered above the inventory section.
             Vector2 artOffset = new((winW - imgW * uiScale) * 0.5f, 0f);
 
@@ -792,19 +795,19 @@ namespace Cubuild.Renderer
                 uint cellCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.20f, 0.21f, 0.21f, 1f));
                 fg.AddRectFilled(artTopLeft, artTopLeft + new Vector2(imgW, imgH) * uiScale, panelCol);
                 // The grid box, then the result well beside it.
-                fg.AddRectFilled(artTopLeft + new Vector2(7f, 7f) * uiScale, artTopLeft + new Vector2(big ? 58f : 40f, big ? 60f : 42f) * uiScale, cellCol);
-                var well = big ? new Vector2(105, 25) : new Vector2(79, 16);
-                fg.AddRectFilled(artTopLeft + well * uiScale, artTopLeft + (well + new Vector2(big ? 17f : 25f, 17f)) * uiScale, cellCol);
+                fg.AddRectFilled(artTopLeft + new Vector2(7f, 7f) * uiScale, artTopLeft + new Vector2(7f + (big ? 3 : 2) * 18f, 7f + (big ? 3 : 2) * 18f) * uiScale, cellCol);
+                var well = big ? new Vector2(105, 25) : new Vector2(87, 16);
+                fg.AddRectFilled(artTopLeft + well * uiScale, artTopLeft + (well + new Vector2(16f, 16f)) * uiScale, cellCol);
             }
 
             // Grid cells. Both panels share the same 18px design pitch starting at (7,7):
             // the 2x2 art uses the first two columns/rows, the 3x3 adds a third.
             int cols = big ? 3 : 2;
             int gridSlots = cols * cols;
-            var gridSize = new Vector2(16, 17);
+            var gridSize = new Vector2(16, 16);
             for (int i = 0; i < gridSlots; i++)
             {
-                var cell = new Vector2(7 + (i % cols) * 17, 7 + (i / cols) * 18);
+                var cell = new Vector2(7 + (i % cols) * 18, 7 + (i / cols) * 18);
                 var screenMin = artTopLeft + cell * uiScale;
                 var screenMax = screenMin + gridSize * uiScale;
                 // Translate the visible cell into the 3-wide backing grid. On a 2x2 panel
@@ -821,8 +824,8 @@ namespace Cubuild.Renderer
 
             // Result well: shows the crafted product; left click crafts.
             {
-                var well = big ? new Vector2(105, 25) : new Vector2(79, 16);
-                var wellSize = big ? new Vector2(16, 16) : new Vector2(11, 17);
+                var well = big ? new Vector2(105, 25) : new Vector2(87, 16);
+                var wellSize = new Vector2(16, 16);
                 var screenMin = artTopLeft + well * uiScale;
                 var screenMax = screenMin + wellSize * uiScale;
                 ImGui.SetCursorScreenPos(artTopLeft + well * uiScale);
@@ -876,13 +879,14 @@ namespace Cubuild.Renderer
         // kind 7 and share the normal cursor stack, matching the other container interactions.
         private void DrawOreCartWindow(Vector2 displaySize)
         {
-            const float uiScale = 3f;
+            const float uiScale = UiLayout.Scale;
             const float invW = 190f * uiScale;
             const float cargoH = 158f;
             float winW = invW;
             float winH = cargoH + 24f + 111f * uiScale + 24f;
-            float winX = (displaySize.X - winW) * 0.5f;
-            float winY = Math.Max(24f, (displaySize.Y - winH) * 0.5f);
+            var cartWinPos = UiLayout.Center(displaySize, new Vector2(winW, winH));
+            float winX = cartWinPos.X;
+            float winY = Math.Max(24f, cartWinPos.Y);
 
             uint dimCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.10f, 0.10f, 0.10f, 0.68f));
             ImGui.GetForegroundDrawList().AddRectFilled(Vector2.Zero, displaySize, dimCol);
