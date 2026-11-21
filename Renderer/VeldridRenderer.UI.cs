@@ -535,7 +535,7 @@ namespace Cubuild.Renderer
                             ? _hud.BagSlots[slot] : default;
                         var pos = new Vector2(origin.X + (5f + col * 18f) * uiScale + borderPx,
                             invTop + (6f + row * 18f) * uiScale + borderPx);
-                        ImGui.SetCursorPos(pos);
+                        ImGui.SetCursorScreenPos(contentScreen + pos);
                         DrawInventorySlotCellAt($"cbg{slot}", contents.ItemId, contents.Count, 0, slot,
                             slotPx, fg, fgTextCol);
                     }
@@ -546,7 +546,7 @@ namespace Cubuild.Renderer
                     int count = _hud.HotbarCounts != null && i < _hud.HotbarCounts.Count ? _hud.HotbarCounts[i] : 0;
                     var pos = new Vector2(origin.X + (5f + i * 18f) * uiScale + borderPx,
                         invTop + 88f * uiScale + borderPx);
-                    ImGui.SetCursorPos(pos);
+                    ImGui.SetCursorScreenPos(contentScreen + pos);
                     DrawInventorySlotCellAt($"chb{i}", bid, count, 1, i, slotPx, fg, fgTextCol);
                 }
             }
@@ -659,9 +659,9 @@ namespace Cubuild.Renderer
             var inStack = _hud.SmeltInput ?? (0, 0);
             var fuelStack = _hud.SmeltFuel ?? (0, 0);
             var outStack = _hud.SmeltOutput ?? (0, 0);
-            DrawSmeltCellAt("sin", inStack.ItemId, inStack.Count, inputCell, cellSize, 0, uiScale, panelOffset, fg, fgTextCol);
-            DrawSmeltCellAt("sfue", fuelStack.ItemId, fuelStack.Count, fuelCell, cellSize, 1, uiScale, panelOffset, fg, fgTextCol);
-            DrawSmeltCellAt("sout", outStack.ItemId, outStack.Count, outCell, cellSize, 2, uiScale, panelOffset, fg, fgTextCol);
+            DrawSmeltCellAt("sin", inStack.ItemId, inStack.Count, inputCell, cellSize, 0, uiScale, panelOffset, contentScreen, fg, fgTextCol);
+            DrawSmeltCellAt("sfue", fuelStack.ItemId, fuelStack.Count, fuelCell, cellSize, 1, uiScale, panelOffset, contentScreen, fg, fgTextCol);
+            DrawSmeltCellAt("sout", outStack.ItemId, outStack.Count, outCell, cellSize, 2, uiScale, panelOffset, contentScreen, fg, fgTextCol);
 
             // Ghost preview of what the input will become, drawn in the empty output well.
             if (outStack.ItemId == 0 && _hud.SmeltOutputPreview > 0)
@@ -716,12 +716,15 @@ namespace Cubuild.Renderer
 
         /// <summary>Draws one kiln cell with its icon and click target.</summary>
         private void DrawSmeltCellAt(string id, int itemId, int count, Vector2 cell, Vector2 cellSize,
-            int target, float uiScale, Vector2 panelOffset, ImDrawListPtr fg, uint fgTextCol)
+            int target, float uiScale, Vector2 panelOffset, Vector2 contentScreen,
+            ImDrawListPtr fg, uint fgTextCol)
         {
-            var topLeft = ImGui.GetWindowPos() + panelOffset + cell * uiScale;
-            var screenMin = topLeft;
+            // Use the same screen-space origin as the panel rectangles. GetWindowPos() is the
+            // outer window rect (it includes the border), so mixing it with content-relative
+            // coordinates could shift the hitbox a pixel or two away from the drawn cell.
+            var screenMin = contentScreen + panelOffset + cell * uiScale;
             var screenMax = screenMin + cellSize * uiScale;
-            ImGui.SetCursorPos(panelOffset + cell * uiScale);
+            ImGui.SetCursorScreenPos(screenMin);
             DrawCraftingCellAt(id, itemId, count, screenMin, screenMax, 6, target,
                 1f * uiScale, 16f * uiScale, fg, fgTextCol);
         }
@@ -811,7 +814,7 @@ namespace Cubuild.Renderer
                 (int ItemId, int Count) contents = _hud.CraftingSlots != null && gridIndex >= 0
                     && gridIndex < _hud.CraftingSlots.Count
                     ? _hud.CraftingSlots[gridIndex] : (0, 0);
-                ImGui.SetCursorPos(artOffset + cell * uiScale);
+                ImGui.SetCursorScreenPos(artTopLeft + cell * uiScale);
                 DrawCraftingCellAt($"cg{i}", contents.ItemId, contents.Count, screenMin, screenMax,
                     4, gridIndex, 1f * uiScale, 16f * uiScale, fg, fgTextCol);
             }
@@ -822,7 +825,7 @@ namespace Cubuild.Renderer
                 var wellSize = big ? new Vector2(16, 16) : new Vector2(11, 17);
                 var screenMin = artTopLeft + well * uiScale;
                 var screenMax = screenMin + wellSize * uiScale;
-                ImGui.SetCursorPos(artOffset + well * uiScale);
+                ImGui.SetCursorScreenPos(artTopLeft + well * uiScale);
                 int resId = _hud.CraftingResult?.ItemId ?? 0;
                 int resCount = _hud.CraftingResult?.Count ?? 0;
                 DrawCraftingCellAt("cres", resId, resCount, screenMin, screenMax, 5, 0,
@@ -919,7 +922,7 @@ namespace Cubuild.Renderer
                 fg.AddRect(screenMin, screenMax, edgeCol, 0f, 0, 2f);
                 var contents = _hud.OreCartSlots != null && i < _hud.OreCartSlots.Count
                     ? _hud.OreCartSlots[i] : default;
-                ImGui.SetCursorPos(pos);
+                ImGui.SetCursorScreenPos(contentScreen + pos);
                 DrawCraftingCellAt($"ocargo{i}", contents.ItemId, contents.Count, screenMin, screenMax,
                     7, i, 4f, 34f, fg, textCol);
             }
@@ -957,7 +960,7 @@ namespace Cubuild.Renderer
             var screenMax = screenMin + new Vector2(slotPx, slotPx);
             fg.AddRectFilled(screenMin, screenMax, fillCol);
             fg.AddRect(screenMin, screenMax, borderCol, 0f, 0, borderPx);
-            ImGui.SetCursorPos(pos);
+            ImGui.SetCursorScreenPos(contentScreen + pos);
             DrawInventorySlotCellAt(id, itemId, count, kind, target, slotPx, fg, fgTextCol);
         }
 
