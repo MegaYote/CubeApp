@@ -65,6 +65,7 @@ namespace Cubuild
             // items, a plank smelts one and a half, a stick half of one.
             RegisterFuel("coal", 80f);
             RegisterFuel("charcoal", 80f);
+            RegisterFuel("charcoal_fragment", 10f);
             RegisterFuel("planks", 15f);
             RegisterFuel("log", 15f);
             RegisterFuel("sapling", 15f);

@@ -16,132 +16,153 @@
 
   "recipes": [
     // four treated planks -> 1 carpenter's workbench
-    { "input": ["treated_planks", "treated_planks", "treated_planks", "treated_planks"], "output": "carpenters_workbench", "count": 1 },
+    { "input": ["treated_planks", "treated_planks", "treated_planks", "treated_planks"], "output": "carpenters_workbench", "count": 1, "station": "hand" },
 
     // flint + stick -> 1 flint spear
-    { "input": ["flint", "stick", "", ""], "output": "flint_spear", "count": 1 },
+    { "input": ["flint", "stick", "", ""], "output": "flint_spear", "count": 1, "station": "hand" },
 
     // stick top-left, flint top-right, stick bottom-left, sap bottom-right ->
     // 1 flint hatchet (the sap binds the sticks to the flint, like real life; matches
     // in any rotation)
-    { "input": ["stick", "flint", "stick", "sap"], "output": "flint_hatchet", "count": 1 },
+    { "input": ["stick", "flint", "stick", "sap"], "output": "flint_hatchet", "count": 1, "station": "hand" },
 
     // flint top-left, flint top-right, stick bottom-left, sap bottom-right ->
     // 1 flint pick (the sap binds the flint heads to the stick)
-    { "input": ["flint", "flint", "stick", "sap"], "output": "flint_pickaxe", "count": 1 },
+    { "input": ["flint", "flint", "stick", "sap"], "output": "flint_pickaxe", "count": 1, "station": "hand" },
 
     // plank top-left, plank top-right, sap bottom-left, sap bottom-right ->
     // 1 bucket (empty by default)
-    { "input": ["planks", "planks", "sap", "sap"], "output": "bucket", "count": 1 },
+    { "input": ["planks", "planks", "sap", "sap"], "output": "bucket", "count": 1, "station": "hand" },
 
     // 1 sap + 1 water bucket (any arrangement) -> 1 wood sealant bucket
-    { "input": ["sap", "water_bucket", "", ""], "output": "wood_sealant_bucket", "count": 1 },
+    { "input": ["sap", "water_bucket", "", ""], "output": "wood_sealant_bucket", "count": 1, "station": "hand" },
 
     // flint top-left, stick bottom-left, sap any position -> 1 flint shovel
-    { "input": ["flint", "sap", "stick", ""], "output": "flint_shovel", "count": 1 },
+    { "input": ["flint", "sap", "stick", ""], "output": "flint_shovel", "count": 1, "station": "hand" },
 
     // sap on top of stick (vertical) -> 1 sap torch (sap makes it sticky for ceiling placement)
-    { "input": ["sap", "", "stick", ""], "output": "sap_torch", "count": 1 },
+    { "input": ["sap", "", "stick", ""], "output": "sap_torch", "count": 1, "station": "hand" },
 
     // two cobblestone -> 4 cobblestone slabs
-    { "input": ["cobblestone", "cobblestone", "", ""], "output": "cobblestone_slab", "count": 4 },
+    { "input": ["cobblestone", "cobblestone", "", ""], "output": "cobblestone_slab", "count": 4, "station": "hand" },
 
     // two sand -> 4 sand slabs
-    { "input": ["sand", "sand", "", ""], "output": "sand_slab", "count": 4 },
+    { "input": ["sand", "sand", "", ""], "output": "sand_slab", "count": 4, "station": "hand" },
 
     // ---- 3x3 recipes (need a crafting table) ----------------------------------
     // Four planks -> workbench
-    { "input": ["planks", "planks", "", "planks", "planks", "", "", "", ""], "output": "workbench", "count": 1 },
+    { "input": ["planks", "planks", "", "planks", "planks", "", "", "", ""], "output": "workbench", "count": 1, "station": "carpenter" },
 
     // Minecraft's exact tool shapes: 3 material over 2 sticks (pickaxe), 3+2 (axe),
     // 1+2 (shovel), 2+1 (sword stand-in)
-    { "input": ["flint", "flint", "flint", "", "stick", "", "", "stick", ""], "output": "flint_pickaxe", "count": 1 },
-    { "input": ["flint", "flint", "", "flint", "stick", "", "", "stick", ""], "output": "flint_hatchet", "count": 1 },
-    { "input": ["", "flint", "", "", "stick", "", "", "stick", ""], "output": "flint_shovel", "count": 1 },
-    { "input": ["", "flint", "", "", "flint", "", "", "stick", ""], "output": "flint_spear", "count": 1 },
+    { "input": ["flint", "flint", "flint", "", "stick", "", "", "stick", ""], "output": "flint_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["flint", "flint", "", "flint", "stick", "", "", "stick", ""], "output": "flint_hatchet", "count": 1, "station": "carpenter" },
+    { "input": ["", "flint", "", "", "stick", "", "", "stick", ""], "output": "flint_shovel", "count": 1, "station": "carpenter" },
+    { "input": ["", "flint", "", "", "flint", "", "", "stick", ""], "output": "flint_spear", "count": 1, "station": "carpenter" },
 
     // ---- wood tier ----
-    { "input": ["planks", "planks", "planks", "", "stick", "", "", "stick", ""], "output": "wood_pickaxe", "count": 1 },
-    { "input": ["planks", "planks", "", "planks", "stick", "", "", "stick", ""], "output": "wood_axe", "count": 1 },
-    { "input": ["", "planks", "", "", "stick", "", "", "stick", ""], "output": "wood_shovel", "count": 1 },
+    { "input": ["planks", "planks", "planks", "", "stick", "", "", "stick", ""], "output": "wood_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["planks", "planks", "", "planks", "stick", "", "", "stick", ""], "output": "wood_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "planks", "", "", "stick", "", "", "stick", ""], "output": "wood_shovel", "count": 1, "station": "carpenter" },
 
     // ---- stone tier ----
-    { "input": ["cobblestone", "cobblestone", "cobblestone", "", "stick", "", "", "stick", ""], "output": "stone_pickaxe", "count": 1 },
-    { "input": ["cobblestone", "cobblestone", "", "cobblestone", "stick", "", "", "stick", ""], "output": "stone_axe", "count": 1 },
-    { "input": ["", "cobblestone", "", "", "stick", "", "", "stick", ""], "output": "stone_shovel", "count": 1 },
+    { "input": ["cobblestone", "cobblestone", "cobblestone", "", "stick", "", "", "stick", ""], "output": "stone_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["cobblestone", "cobblestone", "", "cobblestone", "stick", "", "", "stick", ""], "output": "stone_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "cobblestone", "", "", "stick", "", "", "stick", ""], "output": "stone_shovel", "count": 1, "station": "carpenter" },
 
     // ---- iron tier ----
-    { "input": ["iron", "iron", "iron", "", "stick", "", "", "stick", ""], "output": "iron_pickaxe", "count": 1 },
-    { "input": ["iron", "iron", "", "iron", "stick", "", "", "stick", ""], "output": "iron_axe", "count": 1 },
-    { "input": ["", "iron", "", "", "stick", "", "", "stick", ""], "output": "iron_shovel", "count": 1 },
+    { "input": ["iron", "iron", "iron", "", "stick", "", "", "stick", ""], "output": "iron_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["iron", "iron", "", "iron", "stick", "", "", "stick", ""], "output": "iron_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "iron", "", "", "stick", "", "", "stick", ""], "output": "iron_shovel", "count": 1, "station": "carpenter" },
 
     // ---- diamond tier ----
-    { "input": ["diamond", "diamond", "diamond", "", "stick", "", "", "stick", ""], "output": "diamond_pickaxe", "count": 1 },
-    { "input": ["diamond", "diamond", "", "diamond", "stick", "", "", "stick", ""], "output": "diamond_axe", "count": 1 },
-    { "input": ["", "diamond", "", "", "stick", "", "", "stick", ""], "output": "diamond_shovel", "count": 1 },
+    { "input": ["diamond", "diamond", "diamond", "", "stick", "", "", "stick", ""], "output": "diamond_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["diamond", "diamond", "", "diamond", "stick", "", "", "stick", ""], "output": "diamond_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "diamond", "", "", "stick", "", "", "stick", ""], "output": "diamond_shovel", "count": 1, "station": "carpenter" },
 
     // ---- copper, gold, and quartz tool sets (all use existing block/item materials) ----
-    { "input": ["copper", "copper", "copper", "", "stick", "", "", "stick", ""], "output": "copper_pickaxe", "count": 1 },
-    { "input": ["copper", "copper", "", "copper", "stick", "", "", "stick", ""], "output": "copper_axe", "count": 1 },
-    { "input": ["", "copper", "", "", "stick", "", "", "stick", ""], "output": "copper_shovel", "count": 1 },
-    { "input": ["gold", "gold", "gold", "", "stick", "", "", "stick", ""], "output": "gold_pickaxe", "count": 1 },
-    { "input": ["gold", "gold", "", "gold", "stick", "", "", "stick", ""], "output": "gold_axe", "count": 1 },
-    { "input": ["", "gold", "", "", "stick", "", "", "stick", ""], "output": "gold_shovel", "count": 1 },
-    { "input": ["quartz_shard", "quartz_shard", "quartz_shard", "", "stick", "", "", "stick", ""], "output": "quartz_pickaxe", "count": 1 },
-    { "input": ["quartz_shard", "quartz_shard", "", "quartz_shard", "stick", "", "", "stick", ""], "output": "quartz_axe", "count": 1 },
-    { "input": ["", "quartz_shard", "", "", "stick", "", "", "stick", ""], "output": "quartz_shovel", "count": 1 },
-    { "input": ["bluestone", "bluestone", "bluestone", "", "stick", "", "", "stick", ""], "output": "bluestone_pickaxe", "count": 1 },
-    { "input": ["bluestone", "bluestone", "", "bluestone", "stick", "", "", "stick", ""], "output": "bluestone_axe", "count": 1 },
-    { "input": ["", "bluestone", "", "", "stick", "", "", "stick", ""], "output": "bluestone_shovel", "count": 1 },
+    { "input": ["copper", "copper", "copper", "", "stick", "", "", "stick", ""], "output": "copper_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["copper", "copper", "", "copper", "stick", "", "", "stick", ""], "output": "copper_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "copper", "", "", "stick", "", "", "stick", ""], "output": "copper_shovel", "count": 1, "station": "carpenter" },
+    { "input": ["gold", "gold", "gold", "", "stick", "", "", "stick", ""], "output": "gold_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["gold", "gold", "", "gold", "stick", "", "", "stick", ""], "output": "gold_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "gold", "", "", "stick", "", "", "stick", ""], "output": "gold_shovel", "count": 1, "station": "carpenter" },
+    { "input": ["quartz_shard", "quartz_shard", "quartz_shard", "", "stick", "", "", "stick", ""], "output": "quartz_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["quartz_shard", "quartz_shard", "", "quartz_shard", "stick", "", "", "stick", ""], "output": "quartz_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "quartz_shard", "", "", "stick", "", "", "stick", ""], "output": "quartz_shovel", "count": 1, "station": "carpenter" },
+    { "input": ["bluestone", "bluestone", "bluestone", "", "stick", "", "", "stick", ""], "output": "bluestone_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["bluestone", "bluestone", "", "bluestone", "stick", "", "", "stick", ""], "output": "bluestone_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "bluestone", "", "", "stick", "", "", "stick", ""], "output": "bluestone_shovel", "count": 1, "station": "carpenter" },
 
     // 8 cobblestone ring -> kiln (Minecraft's furnace shape)
-    { "input": ["cobblestone", "cobblestone", "cobblestone", "cobblestone", "", "cobblestone", "cobblestone", "cobblestone", "cobblestone"], "output": "kiln", "count": 1 },
+    { "input": ["cobblestone", "cobblestone", "cobblestone", "cobblestone", "", "cobblestone", "cobblestone", "cobblestone", "cobblestone"], "output": "kiln", "count": 1, "station": "carpenter" },
 
     // coal or charcoal over a stick -> 4 torches
-    { "input": ["coal", "", "stick", ""], "output": "torch", "count": 4 },
-    { "input": ["charcoal", "", "stick", ""], "output": "torch", "count": 4 },
+    { "input": ["coal", "", "stick", ""], "output": "torch", "count": 4, "station": "hand" },
+    { "input": ["charcoal", "", "stick", ""], "output": "torch", "count": 4, "station": "hand" },
 
     // 6 planks in a 2x3 column -> 3 doors
-    { "input": ["planks", "planks", "", "planks", "planks", "", "planks", "planks", ""], "output": "oak_door_bottom", "count": 3 },
+    { "input": ["planks", "planks", "", "planks", "planks", "", "planks", "planks", ""], "output": "oak_door_bottom", "count": 3, "station": "carpenter" },
     // ---- transport / explosives: existing content that had no survival recipe ----
     // 6 iron + 1 stick -> 16 rails
-    { "input": ["iron", "iron", "iron", "iron", "stick", "iron", "iron", "iron", "iron"], "output": "rail", "count": 16 },
+    { "input": ["iron", "", "iron", "iron", "stick", "iron", "iron", "", "iron"], "output": "rail", "count": 16, "station": "carpenter" },
     // 5 iron in a U -> 1 minecart
-    { "input": ["iron", "", "iron", "iron", "iron", "iron", "", "", ""], "output": "cart", "count": 1 },
+    { "input": ["iron", "", "iron", "iron", "iron", "iron", "", "", ""], "output": "cart", "count": 1, "station": "carpenter" },
     // minecart + 4 iron -> ore cart (cargo variant)
-    { "input": ["", "iron", "", "iron", "cart", "iron", "", "iron", ""], "output": "orecart", "count": 1 },
+    { "input": ["", "iron", "", "iron", "cart", "iron", "", "iron", ""], "output": "orecart", "count": 1, "station": "carpenter" },
     // 8 iron + 1 copper -> locomotive
-    { "input": ["iron", "iron", "iron", "iron", "copper", "iron", "iron", "iron", "iron"], "output": "locomotive", "count": 1 },
+    { "input": ["iron", "iron", "iron", "iron", "copper", "iron", "iron", "iron", "iron"], "output": "locomotive", "count": 1, "station": "carpenter" },
     // 4 iron + 1 copper -> linkage coupler
-    { "input": ["", "iron", "", "iron", "copper", "iron", "", "iron", ""], "output": "linkage", "count": 1 },
+    { "input": ["", "iron", "", "iron", "copper", "iron", "", "iron", ""], "output": "linkage", "count": 1, "station": "carpenter" },
     // 5 planks -> boat
-    { "input": ["planks", "", "planks", "planks", "planks", "planks", "", "", ""], "output": "boat", "count": 1 },
+    { "input": ["planks", "", "planks", "planks", "planks", "planks", "", "", ""], "output": "boat", "count": 1, "station": "carpenter" },
     // 8 coal + 1 sand -> bomb (coal sink, keeps blasting expensive)
-    { "input": ["coal", "coal", "coal", "coal", "sand", "coal", "coal", "coal", "coal"], "output": "bomb", "count": 1 },
+    { "input": ["coal", "coal", "coal", "coal", "sand", "coal", "coal", "coal", "coal"], "output": "bomb", "count": 1, "station": "carpenter" },
     // 5 iron + 3 sticks -> spikes
-    { "input": ["iron", "", "iron", "iron", "iron", "iron", "stick", "stick", "stick"], "output": "spikes", "count": 1 }
+    { "input": ["iron", "", "iron", "iron", "iron", "iron", "stick", "stick", "stick"], "output": "spikes", "count": 1, "station": "carpenter" },
+
+    // Fired stone station and masonry forms/finishes.
+    { "input": ["cobblestone", "bricks", "cobblestone", "cobblestone", "planks", "cobblestone", "planks", "cobblestone", "cobblestone"], "output": "masons_workbench", "count": 1, "station": "carpenter" },
+    { "input": ["stone", "stone", "stone", "", "", "", "", "", ""], "output": "stone_slab", "count": 6, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "", "", "", "", "", ""], "output": "bricks_slab", "count": 6, "station": "masonry" },
+    { "input": ["stone", "stone", "stone", "stone", "", "", "", "", ""], "output": "stone_stairs", "count": 4, "station": "masonry" },
+    { "input": ["cobblestone", "cobblestone", "cobblestone", "cobblestone", "", "", "", "", ""], "output": "cobblestone_stairs", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "", "", "", "", ""], "output": "bricks_stairs", "count": 4, "station": "masonry" },
+    { "input": ["cobblestone", "cobblestone", "", "cobblestone", "cobblestone", "", "", "", ""], "output": "cobble_bricks", "count": 4, "station": "masonry" },
+    { "input": ["smoothstone", "smoothstone", "", "smoothstone", "smoothstone", "", "", "", ""], "output": "tiledstone", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "blue_flower", "", "", "", ""], "output": "bluebrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "green_mushroom", "", "", "", ""], "output": "greenbrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "yellow_flower", "", "", "", ""], "output": "yellowbrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "red_flower", "", "", "", ""], "output": "pinkbrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "coal", "", "", "", ""], "output": "blackbrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "quartz_shard", "", "", "", ""], "output": "whitebrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "blue_flower", "red_flower", "", "", ""], "output": "purple_bricks", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "red_flower", "yellow_flower", "", "", ""], "output": "orange_bricks", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "blue_flower", "green_mushroom", "", "", ""], "output": "cyanbrick", "count": 4, "station": "masonry" },
+    { "input": ["stone", "stone", "stone", "stone", "coal", "", "", "", ""], "output": "gray_bricks", "count": 4, "station": "masonry" },
+    { "input": ["cobblestone", "quartz_shard", "cobblestone", "quartz_shard", "cobblestone", "quartz_shard", "cobblestone", "quartz_shard", ""], "output": "cobbled_quartz", "count": 4, "station": "masonry" }
   ],
 
   // ============================================================================
   // KILN / FURNACE: input -> output, seconds per item.
   // ============================================================================
   "smelting": [
-    { "input": "coalore",     "output": "coal",     "time": 10 },
-    { "input": "ironore",     "output": "iron",     "time": 10 },
-    { "input": "goldore",     "output": "gold",     "time": 10 },
-    { "input": "diamondore",  "output": "diamond",  "time": 10 },
-    { "input": "copperore",   "output": "copper",   "time": 10 },
-    { "input": "bluestoneore", "output": "bluestone", "time": 10 },
-    { "input": "cobblestone", "output": "stone",    "time": 10 },
-    { "input": "sand",        "output": "glass",    "time": 10 },
-    { "input": "log",         "output": "charcoal", "time": 10 },
-    { "input": "redclay",     "output": "bricks",   "time": 10 },
+    { "input": "coalore",     "output": "coal",     "time": 10, "station": "forge" },
+    { "input": "ironore",     "output": "iron",     "time": 10, "station": "forge" },
+    { "input": "goldore",     "output": "gold",     "time": 10, "station": "forge" },
+    { "input": "diamondore",  "output": "diamond",  "time": 10, "station": "forge" },
+    { "input": "copperore",   "output": "copper",   "time": 10, "station": "forge" },
+    { "input": "bluestoneore", "output": "bluestone", "time": 10, "station": "forge" },
+    { "input": "cobblestone", "output": "stone",    "time": 10, "station": "kiln" },
+    { "input": "sand",        "output": "glass",    "time": 10, "station": "kiln" },
+    { "input": "log",         "output": "charcoal", "time": 10, "station": "kiln" },
+    { "input": "redclay",     "output": "bricks",   "time": 10, "station": "kiln" },
     // Raw ore chunks are what ores actually drop; smelting the BLOCK was a dead path.
-    { "input": "raw_coal",     "output": "coal",      "time": 10 },
-    { "input": "raw_iron",     "output": "iron",      "time": 10 },
-    { "input": "raw_gold",     "output": "gold",      "time": 10 },
-    { "input": "raw_copper",   "output": "copper",    "time": 10 },
-    { "input": "raw_bluestone","output": "bluestone", "time": 10 },
-    { "input": "raw_diamond",  "output": "diamond",   "time": 10 }
+    { "input": "raw_coal",     "output": "coal",      "time": 10, "station": "forge" },
+    { "input": "raw_iron",     "output": "iron",      "time": 10, "station": "forge" },
+    { "input": "raw_gold",     "output": "gold",      "time": 10, "station": "forge" },
+    { "input": "raw_copper",   "output": "copper",    "time": 10, "station": "forge" },
+    { "input": "raw_bluestone","output": "bluestone", "time": 10, "station": "forge" },
+    { "input": "raw_diamond",  "output": "diamond",   "time": 10, "station": "forge" }
   ]
 }

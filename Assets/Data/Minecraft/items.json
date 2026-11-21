@@ -395,6 +395,17 @@
       "heldScale": 1.0
     },
     {
+      "id": "linkage",
+      "displayName": "Linkage",
+      "category": "misc",
+      "itemTile": "0,3",
+      "stackSize": 64,
+      "mapColor": "#8A8A8A",
+      "heldRotation": "0,-90,25",
+      "heldTranslation": "0.070625,0.2,0.070625",
+      "heldScale": 1.0
+    },
+    {
       "id": "copper_pickaxe",
       "displayName": "Copper Pickaxe",
       "category": "tool",

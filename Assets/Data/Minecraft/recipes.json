@@ -28,22 +28,29 @@
     { "input": ["redclay", "cobblestone", "redclay", "cobblestone", "", "cobblestone", "redclay", "cobblestone", "redclay"], "output": "kiln", "count": 1, "station": "carpenter" },
     // A brick-and-stone forge, built after firing bricks in the kiln.
     { "input": ["bricks", "cobblestone", "bricks", "cobblestone", "log", "cobblestone", "bricks", "cobblestone", "bricks"], "output": "forge", "count": 1, "station": "carpenter" },
+    // A masonry bench requires kiln-fired bricks and a substantial stone base.
+    { "input": ["cobblestone", "bricks", "cobblestone", "cobblestone", "planks", "cobblestone", "planks", "cobblestone", "cobblestone"], "output": "masons_workbench", "count": 1, "station": "carpenter" },
 
     // Construction recipes.
     { "input": ["planks", "planks", "", "planks", "planks", "", "planks", "planks", ""], "output": "oak_door_bottom", "count": 3, "station": "carpenter" },
     { "input": ["planks", "planks", "planks", "", "planks", "", "", "planks", ""], "output": "boat", "count": 1, "station": "carpenter" },
-    { "input": ["stone", "stone", "stone", "", "", "", "", "", ""], "output": "stone_slab", "count": 6, "station": "carpenter" },
-    { "input": ["cobblestone", "cobblestone", "cobblestone", "", "", "", "", "", ""], "output": "cobblestone_slab", "count": 6, "station": "carpenter" },
+    { "input": ["stone", "stone", "stone", "", "", "", "", "", ""], "output": "stone_slab", "count": 6, "station": "masonry" },
+    { "input": ["cobblestone", "cobblestone", "cobblestone", "", "", "", "", "", ""], "output": "cobblestone_slab", "count": 6, "station": "masonry" },
     { "input": ["planks", "planks", "planks", "", "", "", "", "", ""], "output": "planks_slab", "count": 6, "station": "carpenter" },
     { "input": ["sand", "sand", "sand", "", "", "", "", "", ""], "output": "sand_slab", "count": 6, "station": "carpenter" },
     { "input": ["dirt", "dirt", "dirt", "", "", "", "", "", ""], "output": "dirt_slab", "count": 6, "station": "carpenter" },
-    { "input": ["bricks", "bricks", "bricks", "", "", "", "", "", ""], "output": "bricks_slab", "count": 6, "station": "carpenter" },
-    { "input": ["stone", "stone", "stone", "stone", "", "", "", "", ""], "output": "stone_stairs", "count": 4, "station": "carpenter" },
-    { "input": ["cobblestone", "cobblestone", "cobblestone", "cobblestone", "", "", "", "", ""], "output": "cobblestone_stairs", "count": 4, "station": "carpenter" },
+    { "input": ["bricks", "bricks", "bricks", "", "", "", "", "", ""], "output": "bricks_slab", "count": 6, "station": "masonry" },
+    { "input": ["stone", "stone", "stone", "stone", "", "", "", "", ""], "output": "stone_stairs", "count": 4, "station": "masonry" },
+    { "input": ["cobblestone", "cobblestone", "cobblestone", "cobblestone", "", "", "", "", ""], "output": "cobblestone_stairs", "count": 4, "station": "masonry" },
     { "input": ["planks", "planks", "planks", "planks", "", "", "", "", ""], "output": "planks_stairs", "count": 4, "station": "carpenter" },
     { "input": ["sand", "sand", "sand", "sand", "", "", "", "", ""], "output": "sand_stairs", "count": 4, "station": "carpenter" },
     { "input": ["dirt", "dirt", "dirt", "dirt", "", "", "", "", ""], "output": "dirt_stairs", "count": 4, "station": "carpenter" },
-    { "input": ["bricks", "bricks", "bricks", "bricks", "", "", "", "", ""], "output": "bricks_stairs", "count": 4, "station": "carpenter" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "", "", "", "", ""], "output": "bricks_stairs", "count": 4, "station": "masonry" },
+
+    // Wood tools fill the rung between improvised flint and durable stone tools.
+    { "input": ["planks", "planks", "planks", "", "stick", "", "", "stick", ""], "output": "wood_pickaxe", "count": 1, "station": "carpenter" },
+    { "input": ["planks", "planks", "", "planks", "stick", "", "", "stick", ""], "output": "wood_axe", "count": 1, "station": "carpenter" },
+    { "input": ["", "planks", "", "", "stick", "", "", "stick", ""], "output": "wood_shovel", "count": 1, "station": "carpenter" },
 
     // Low-cost frontier transport: wood-based ore cart and rails.
     { "input": ["planks", "", "planks", "planks", "", "planks", "", "stick", ""], "output": "orecart", "count": 1, "station": "carpenter" },
@@ -71,7 +78,33 @@
     { "input": ["", "quartz_shard", "", "", "stick", "", "", "stick", ""], "output": "quartz_shovel", "count": 1, "station": "carpenter" },
     { "input": ["bluestone", "bluestone", "bluestone", "", "stick", "", "", "stick", ""], "output": "bluestone_pickaxe", "count": 1, "station": "carpenter" },
     { "input": ["bluestone", "bluestone", "", "bluestone", "stick", "", "", "stick", ""], "output": "bluestone_axe", "count": 1, "station": "carpenter" },
-    { "input": ["", "bluestone", "", "", "stick", "", "", "stick", ""], "output": "bluestone_shovel", "count": 1, "station": "carpenter" }
+    { "input": ["", "bluestone", "", "", "stick", "", "", "stick", ""], "output": "bluestone_shovel", "count": 1, "station": "carpenter" },
+
+    // Masonry and fired-brick finishing, all made at the mason's workbench.
+    { "input": ["cobblestone", "cobblestone", "", "cobblestone", "cobblestone", "", "", "", ""], "output": "cobble_bricks", "count": 4, "station": "masonry" },
+    { "input": ["smoothstone", "smoothstone", "", "smoothstone", "smoothstone", "", "", "", ""], "output": "tiledstone", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "blue_flower", "", "", "", ""], "output": "bluebrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "green_mushroom", "", "", "", ""], "output": "greenbrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "yellow_flower", "", "", "", ""], "output": "yellowbrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "red_flower", "", "", "", ""], "output": "pinkbrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "coal", "", "", "", ""], "output": "blackbrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "quartz_shard", "", "", "", ""], "output": "whitebrick", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "blue_flower", "red_flower", "", "", ""], "output": "purple_bricks", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "red_flower", "yellow_flower", "", "", ""], "output": "orange_bricks", "count": 4, "station": "masonry" },
+    { "input": ["bricks", "bricks", "bricks", "bricks", "blue_flower", "green_mushroom", "", "", ""], "output": "cyanbrick", "count": 4, "station": "masonry" },
+    { "input": ["stone", "stone", "stone", "stone", "coal", "", "", "", ""], "output": "gray_bricks", "count": 4, "station": "masonry" },
+    { "input": ["cobblestone", "quartz_shard", "cobblestone", "quartz_shard", "cobblestone", "quartz_shard", "cobblestone", "quartz_shard", ""], "output": "cobbled_quartz", "count": 4, "station": "masonry" },
+
+    // Rails, carts and couplers use existing metal and wood materials.
+    { "input": ["iron", "", "iron", "iron", "stick", "iron", "iron", "", "iron"], "output": "rail", "count": 16, "station": "carpenter" },
+    { "input": ["iron", "", "iron", "iron", "iron", "iron", "", "", ""], "output": "cart", "count": 1, "station": "carpenter" },
+    { "input": ["", "iron", "", "iron", "cart", "iron", "", "iron", ""], "output": "orecart", "count": 1, "station": "carpenter" },
+    { "input": ["iron", "iron", "iron", "iron", "copper", "iron", "iron", "iron", "iron"], "output": "locomotive", "count": 1, "station": "carpenter" },
+    { "input": ["", "iron", "", "iron", "copper", "iron", "", "iron", ""], "output": "linkage", "count": 1, "station": "carpenter" },
+
+    // Costly black-powder stand-ins: existing coal for the timed bomb, iron for safe spikes.
+    { "input": ["coal", "coal", "coal", "coal", "sand", "coal", "coal", "coal", "coal"], "output": "bomb", "count": 1, "station": "carpenter" },
+    { "input": ["iron", "", "iron", "iron", "iron", "iron", "stick", "stick", "stick"], "output": "spikes", "count": 1, "station": "carpenter" }
   ],
 
   // Kiln handles clay, charcoal and ceramics; forge handles all mined ore refinement.
@@ -89,6 +122,12 @@
     { "input": "cobblestone", "output": "stone", "time": 10, "station": "kiln" },
     { "input": "stone", "output": "smoothstone", "time": 10, "station": "kiln" },
     { "input": "mossycobblestone", "output": "cobblestone", "time": 10, "station": "kiln" },
-    { "input": "sapling", "output": "charcoal", "time": 10, "station": "kiln" }
+    { "input": "sapling", "output": "charcoal", "time": 10, "station": "kiln" },
+    { "input": "coalore", "output": "coal", "time": 10, "station": "forge" },
+    { "input": "ironore", "output": "iron", "time": 10, "station": "forge" },
+    { "input": "goldore", "output": "gold", "time": 10, "station": "forge" },
+    { "input": "diamondore", "output": "diamond", "time": 10, "station": "forge" },
+    { "input": "copperore", "output": "copper", "time": 10, "station": "forge" },
+    { "input": "bluestoneore", "output": "bluestone", "time": 10, "station": "forge" }
   ]
 }
