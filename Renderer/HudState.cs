@@ -103,8 +103,11 @@ namespace Cubuild.Renderer
         public IReadOnlyList<InventorySlot> BagSlots;
         /// <summary>Per-hotbar-slot counts (parallel to the hotbar block ids).</summary>
         public IReadOnlyList<int> HotbarCounts;
+        /// <summary>Per-hotbar-slot durability damage for unstackable tools.</summary>
+        public IReadOnlyList<int> HotbarDamage;
         /// <summary>The stack riding the cursor while the inventory is open (survival drag/drop).</summary>
         public (int ItemId, int Count)? HeldStack;
+        public int HeldDurability;
 
 /// <summary>Workbench crafting grid, row-major 3x3 (9 slots). Empty/ignored unless CraftingOpen.</summary>
     public IReadOnlyList<(int ItemId, int Count)> CraftingSlots;
@@ -249,7 +252,9 @@ namespace Cubuild.Renderer
             Mode = GameMode.Creative,
             BagSlots = Array.Empty<InventorySlot>(),
             HotbarCounts = Array.Empty<int>(),
+            HotbarDamage = Array.Empty<int>(),
             HeldStack = null,
+            HeldDurability = 0,
             OreCartSlots = System.Array.Empty<InventorySlot>(),
             CraftingSlots = Array.Empty<(int ItemId, int Count)>(),
     CraftingGridSize = 2,

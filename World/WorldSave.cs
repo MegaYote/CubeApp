@@ -108,7 +108,7 @@ namespace Cubuild
     /// <summary>v25: one ordinary ground drop.</summary>
     public sealed class SavedDroppedItem
     {
-        public int ItemId, Count;
+        public int ItemId, Count, Damage;
         public double X, Y, Z;
         public double VelocityX, VelocityY, VelocityZ;
         public float Age;
@@ -124,7 +124,7 @@ namespace Cubuild
     public sealed class WorldSave
     {
         public const string Magic = "CUBW";
-        public const int Version = 26;
+        public const int Version = 27;
         /// <summary>Binary version read from disk; new/in-memory saves use the current version.</summary>
         public int FileVersion = Version;
         /// <summary>v24 custom-content manifest version (v21-v23 used 1, 2, or 3).</summary>
@@ -176,12 +176,16 @@ namespace Cubuild
         public int SelectedSlot;
         public int[] Hotbar = new int[10];
         public int[] HotbarCounts = new int[10];
+        /// <summary>v27 trailing extension: per-instance damage parallel to the hotbar.</summary>
+        public int[] HotbarDamage = new int[10];
         /// <summary>v5: full E-menu bag (4 rows x 10), Minecraft-style inventory persistence.</summary>
         public InventorySlot[] Bag = new InventorySlot[40];
         /// <summary>v5: stack riding the cursor when the inventory closed.</summary>
         public bool HasHeldStack;
         public int HeldItemId;
         public int HeldCount;
+        /// <summary>v27 trailing extension: damage on the cursor's single durable item.</summary>
+        public int HeldDamage;
         /// <summary>v5: player hearts (0..10).</summary>
         public int PlayerHealth = 10;
         /// <summary>v5: day/night clock in world ticks (full cycle = 24000).</summary>
@@ -518,6 +522,23 @@ namespace Cubuild
                     w.Write(mob.VehicleLeaderIndex);
                     w.Write(mob.VehicleFollowerIndex);
                 }
+                // v27: per-instance tool damage. Appending this after every prior extension
+                // keeps v1-v26 byte layouts unchanged and lets old saves default to pristine.
+                for (int i = 0; i < 10; i++) w.Write(i < HotbarDamage.Length ? HotbarDamage[i] : 0);
+                for (int i = 0; i < 40; i++) w.Write(i < Bag.Length ? Bag[i].Damage : 0);
+                w.Write(HeldDamage);
+                w.Write(Mobs.Count);
+                for (int i = 0; i < Mobs.Count; i++)
+                {
+                    var mob = Mobs[i];
+                    w.Write(i);
+                    w.Write(mob.CargoSlots.Length);
+                    foreach (var slot in mob.CargoSlots) w.Write(slot.Damage);
+                    w.Write(mob.SteveInventory.Length);
+                    foreach (var slot in mob.SteveInventory) w.Write(slot.Damage);
+                }
+                w.Write(DroppedItems.Count);
+                foreach (var drop in DroppedItems) w.Write(drop.Damage);
                 w.Flush();
             }
         }
@@ -1014,6 +1035,40 @@ namespace Cubuild
                             throw new InvalidDataException("Rail vehicle coupling refers to a vehicle without saved state.");
                     }
                 }
+                if (version >= 27)
+                {
+                    save.HotbarDamage = new int[10];
+                    for (int i = 0; i < 10; i++) save.HotbarDamage[i] = ReadDamage(reader);
+                    for (int i = 0; i < 40; i++) save.Bag[i].Damage = ReadDamage(reader);
+                    save.HeldDamage = ReadDamage(reader);
+                    int inventoryMobCount = reader.ReadInt32();
+                    if (inventoryMobCount != save.Mobs.Count)
+                        throw new InvalidDataException("v27 inventory durability mob count does not match the mob list.");
+                    var seenInventoryMob = new bool[save.Mobs.Count];
+                    for (int record = 0; record < inventoryMobCount; record++)
+                    {
+                        int mobIndex = reader.ReadInt32();
+                        if (mobIndex < 0 || mobIndex >= save.Mobs.Count || seenInventoryMob[mobIndex])
+                            throw new InvalidDataException("Invalid or duplicate v27 mob inventory durability record.");
+                        seenInventoryMob[mobIndex] = true;
+                        var mob = save.Mobs[mobIndex];
+                        int cargoCount = reader.ReadInt32();
+                        if (cargoCount != mob.CargoSlots.Length)
+                            throw new InvalidDataException("v27 cargo durability slots do not match the saved cargo inventory.");
+                        for (int slot = 0; slot < cargoCount; slot++)
+                            mob.CargoSlots[slot].Damage = ReadDamage(reader);
+                        int steveCount = reader.ReadInt32();
+                        if (steveCount != mob.SteveInventory.Length)
+                            throw new InvalidDataException("v27 Steve durability slots do not match the saved inventory.");
+                        for (int slot = 0; slot < steveCount; slot++)
+                            mob.SteveInventory[slot].Damage = ReadDamage(reader);
+                    }
+                    int dropDamageCount = reader.ReadInt32();
+                    if (dropDamageCount != save.DroppedItems.Count)
+                        throw new InvalidDataException("v27 dropped-item durability count does not match the saved drops.");
+                    for (int i = 0; i < dropDamageCount; i++)
+                        save.DroppedItems[i].Damage = ReadDamage(reader);
+                }
                 return save;
             }
             catch (Exception ex)
@@ -1026,6 +1081,13 @@ namespace Cubuild
                 catch { }
                 return null;
             }
+        }
+
+        private static int ReadDamage(BinaryReader reader)
+        {
+            int damage = reader.ReadInt32();
+            if (damage < 0) throw new InvalidDataException("Negative tool damage in v27 world save.");
+            return damage;
         }
 
         private static bool IsRailVehicleType(string type)

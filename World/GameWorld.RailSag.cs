@@ -393,7 +393,7 @@ namespace Cubuild
             _railSagBreak.Clear();
             foreach (var (x, y, z) in breaking)
                 if (IsRailCell(x, y, z))
-                    TryBreakBlockAt(x, y, z, out _);
+                    TryBreakBlockAt(x, y, z, out _, damageTool: false);
         }
 
         /// <summary>True when the chunk holding (x,y,z) is loaded. Tells an OPEN run (one whose end

@@ -44,7 +44,7 @@ namespace Cubuild
                         // (or partly full) inventory leaves the remainder lying on the ground
                         // instead of silently eating it; the drop keeps flying and retries as
                         // slots free up, and despawns normally if the player walks away.
-                        int added = CollectItem(d.ItemId, d.Count);
+                        int added = CollectItem(d.ItemId, d.Count, GetDroppedToolDamage(d));
                         if (added >= d.Count) RemoveDroppedItemAt(i);
                         else if (added > 0) d.Count -= added;
                         continue;

@@ -9,6 +9,8 @@ namespace Cubuild
     {
         public int ItemId;
         public int Count;
+        /// <summary>Per-instance damage for an item with durability (0 = pristine).</summary>
+        public int Damage;
 
         public bool IsEmpty => Count <= 0;
 
@@ -16,6 +18,7 @@ namespace Cubuild
         {
             ItemId = 0;
             Count = 0;
+            Damage = 0;
         }
     }
 }

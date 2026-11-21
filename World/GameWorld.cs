@@ -134,9 +134,6 @@ namespace Cubuild
         public float PlayerWalkPhase { get => LocalPlayer.WalkPhase; set => LocalPlayer.WalkPhase = value; }
         public float PlayerWalkAmount { get => LocalPlayer.WalkAmount; set => LocalPlayer.WalkAmount = value; }
 
-        // Wood sealant bucket use tracking: slot index -> number of uses (max 8)
-        private readonly Dictionary<int, int> _sealantUses = new();
-
         // ---- remote player states (host-simulated clients, keyed by client id) ----
         private readonly Dictionary<int, PlayerState> _remotePlayers = new();
         private readonly object _remoteLock = new();
@@ -204,6 +201,8 @@ namespace Cubuild
         public IReadOnlyList<InventorySlot> BagSlots => _bagSlots;
         /// <summary>Per-hotbar-slot counts (parallel to <see cref="Hotbar"/> item ids).</summary>
         public int[] HotbarCounts = new int[HotbarSlots];
+        /// <summary>Per-instance durability damage, parallel to <see cref="Hotbar"/>.</summary>
+        public int[] HotbarDamage = new int[HotbarSlots];
         /// <summary>Total count of an item across the bag and hotbar.</summary>
         public void Dispose()
         {

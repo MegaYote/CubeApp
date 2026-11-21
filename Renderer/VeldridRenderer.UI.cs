@@ -345,6 +345,8 @@ namespace Cubuild.Renderer
                         float half = snapSlotPx > 0f ? snapSlotPx * 0.5f : 16f;
                         drawList.AddImage(heldTex, mp + new Vector2(-half, -half), mp + new Vector2(half, half),
                             new Vector2(heldUv.X, heldUv.Y), new Vector2(heldUv.X + heldUv.Z, heldUv.Y + heldUv.W));
+                        DrawSlotDurabilityOverlay(drawList, mp - new Vector2(half), mp + new Vector2(half),
+                            bid, _hud.HeldDurability);
                         int heldCount = _hud.HeldStack.Value.Count;
                         if (heldCount > 1)
                             drawList.AddText(mp + new Vector2(half - 16f, half - 17f), ImGui.ColorConvertFloat4ToU32(new Vector4(1, 1, 1, 1)),
@@ -387,7 +389,7 @@ namespace Cubuild.Renderer
                     _hoveredInventorySlot = unified;
                     // itemId 0 is air: without this guard an empty slot toasts "Air" and
                     // renders a stray "0" count. The textured path already guards (see ~L381).
-                    if (itemId > 0) ImGui.SetTooltip(ItemRegistry.Get(itemId).DisplayName);
+                    if (itemId > 0) ImGui.SetTooltip(ItemTooltip(itemId, kind, target));
                 }
                 if (ItemRegistry.StackSizeOf(itemId) > 1)
                 {
@@ -409,7 +411,7 @@ namespace Cubuild.Renderer
                     if (ImGui.IsItemHovered())
                     {
                         _hoveredInventorySlot = unified;
-                        if (itemId > 0) ImGui.SetTooltip(ItemRegistry.Get(itemId).DisplayName);
+                        if (itemId > 0) ImGui.SetTooltip(ItemTooltip(itemId, kind, target));
                     }
                     if (ItemRegistry.StackSizeOf(itemId) > 1)
                     {
@@ -433,6 +435,8 @@ namespace Cubuild.Renderer
                     if (ImGui.IsItemHovered()) _hoveredInventorySlot = unified;
                 }
             }
+            DrawSlotDurabilityOverlay(ImGui.GetForegroundDrawList(), ImGui.GetItemRectMin(),
+                ImGui.GetItemRectMax(), itemId, SlotDamage(itemId, kind, target));
             ImGui.PopID();
         }
 
@@ -478,7 +482,7 @@ namespace Cubuild.Renderer
                 _hoveredInventorySlot = unified;
                 hovered = true;
                 if (itemId > 0)
-                    ImGui.SetTooltip(ItemRegistry.Get(itemId).DisplayName);
+                    ImGui.SetTooltip(ItemTooltip(itemId, kind, target));
             }
 
             // Foreground visuals: a subtle white highlight on hover, then the item icon + count.
@@ -507,6 +511,8 @@ namespace Cubuild.Renderer
                     if (count > 1 && ItemRegistry.StackSizeOf(itemId) > 1)
                         fg.AddText(rmax - new Vector2(16, 17), fgTextCol, count.ToString());
                 }
+            DrawSlotDurabilityOverlay(fg, ImGui.GetItemRectMin(), ImGui.GetItemRectMax(),
+                itemId, SlotDamage(itemId, kind, target));
 
             ImGui.PopID();
         }
@@ -709,6 +715,8 @@ namespace Cubuild.Renderer
                     var drawList = ImGui.GetForegroundDrawList();
                     drawList.AddImage(heldTex, mp + new Vector2(-half, -half), mp + new Vector2(half, half),
                         new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W));
+                    DrawSlotDurabilityOverlay(drawList, mp - new Vector2(half), mp + new Vector2(half),
+                        heldId, _hud.HeldDurability);
                     int heldCount = _hud.HeldStack.Value.Count;
                     if (heldCount > 1)
                         drawList.AddText(mp + new Vector2(half - 16f, half - 17f), fgTextCol, heldCount.ToString());
@@ -867,6 +875,8 @@ namespace Cubuild.Renderer
                     float half = 16f * uiScale * 0.5f;
                     drawList.AddImage(heldTex2, mp + new Vector2(-half, -half), mp + new Vector2(half, half),
                         new Vector2(heldUv2.X, heldUv2.Y), new Vector2(heldUv2.X + heldUv2.Z, heldUv2.Y + heldUv2.W));
+                    DrawSlotDurabilityOverlay(drawList, mp - new Vector2(half), mp + new Vector2(half),
+                        bid, _hud.HeldDurability);
                     int heldCount = _hud.HeldStack.Value.Count;
                     if (heldCount > 1)
                         drawList.AddText(mp + new Vector2(half - 16f, half - 17f),
@@ -946,6 +956,8 @@ namespace Cubuild.Renderer
                     var drawList = ImGui.GetForegroundDrawList();
                     drawList.AddImage(texture, mouse + new Vector2(-half, -half), mouse + new Vector2(half, half),
                         new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W));
+                    DrawSlotDurabilityOverlay(drawList, mouse - new Vector2(half), mouse + new Vector2(half),
+                        itemId, _hud.HeldDurability);
                     int count = _hud.HeldStack.Value.Count;
                     if (count > 1)
                         drawList.AddText(mouse + new Vector2(half - 16f, half - 17f), textCol, count.ToString());
@@ -984,7 +996,7 @@ namespace Cubuild.Renderer
                 hovered = true;
                 if (itemId > 0)
                 {
-                    string name = ItemRegistry.Get(itemId).DisplayName;
+                    string name = ItemTooltip(itemId, kind, target);
                     ImGui.SetTooltip(kind == 5 ? $"Craft {name}" : name);
                 }
             }
@@ -1003,7 +1015,48 @@ namespace Cubuild.Renderer
                 if (count > 1 && ItemRegistry.StackSizeOf(itemId) > 1)
                     fg.AddText(screenMax - new Vector2(16, 17), fgTextCol, count.ToString());
             }
+            DrawSlotDurabilityOverlay(fg, screenMin, screenMax, itemId, SlotDamage(itemId, kind, target));
             ImGui.PopID();
+        }
+
+        private int SlotDamage(int itemId, int kind, int target)
+        {
+            if (itemId <= 0) return 0;
+            if (kind == 0 && _hud.BagSlots != null && (uint)target < (uint)_hud.BagSlots.Count)
+                return _hud.BagSlots[target].Damage;
+            if (kind == 1 && _hud.HotbarDamage != null && (uint)target < (uint)_hud.HotbarDamage.Count)
+                return _hud.HotbarDamage[target];
+            if (kind == 7 && _hud.OreCartSlots != null && (uint)target < (uint)_hud.OreCartSlots.Count)
+                return _hud.OreCartSlots[target].Damage;
+            return 0;
+        }
+
+        private string ItemTooltip(int itemId, int kind, int target)
+        {
+            string name = ItemRegistry.Get(itemId).DisplayName;
+            int maxDamage = ItemRegistry.DurabilityOf(itemId);
+            if (maxDamage <= 0) return name;
+            int damage = Math.Clamp(SlotDamage(itemId, kind, target), 0, maxDamage - 1);
+            return $"{name}\nDurability: {maxDamage - damage} / {maxDamage}";
+        }
+
+        private static void DrawSlotDurabilityOverlay(ImDrawListPtr drawList, Vector2 min, Vector2 max,
+            int itemId, int damage)
+        {
+            int maximum = ItemRegistry.DurabilityOf(itemId);
+            if (itemId <= 0 || maximum <= 0) return;
+            float fraction = 1f - Math.Clamp(damage, 0, maximum) / (float)maximum;
+            var barMin = new Vector2(min.X + 3f, max.Y - 5f);
+            var barMax = new Vector2(max.X - 3f, max.Y - 2f);
+            uint bg = ImGui.ColorConvertFloat4ToU32(new Vector4(0f, 0f, 0f, 0.88f));
+            var color = fraction > 0.5f
+                ? new Vector4(0.20f, 0.88f, 0.28f, 1f)
+                : fraction > 0.2f ? new Vector4(0.98f, 0.74f, 0.12f, 1f)
+                : new Vector4(0.95f, 0.20f, 0.16f, 1f);
+            drawList.AddRectFilled(barMin, barMax, bg);
+            if (fraction > 0f)
+                drawList.AddRectFilled(barMin, new Vector2(barMin.X + (barMax.X - barMin.X) * fraction, barMax.Y),
+                    ImGui.ColorConvertFloat4ToU32(color));
         }
 
         // Biome teleport menu (B key): lists every biome, clicking one queues a teleport request
@@ -2310,6 +2363,10 @@ namespace Cubuild.Renderer
                             textColor, countText);
                     }
                 }
+                if (survival && _hud.Hotbar != null && i < _hud.Hotbar.Count
+                    && _hud.HotbarDamage != null && i < _hud.HotbarDamage.Count)
+                    DrawSlotDurabilityOverlay(drawList, slotTopLeft, slotTopLeft + new Vector2(slotSize),
+                        _hud.Hotbar[i], _hud.HotbarDamage[i]);
             }
 
             // Encumbrance readout above the hotbar: how much ore is being carried and how

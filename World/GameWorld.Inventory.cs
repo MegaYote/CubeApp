@@ -46,6 +46,7 @@ namespace Cubuild
         // Sap is a block whose DROPPED form uses the items.json sap entry's icon.
         private static readonly int _idSap = ItemRegistry.GetId("sap");
         private readonly List<DroppedItem> _droppedItems = new();
+        private readonly Dictionary<DroppedItem, int> _droppedToolDamage = new();
         private readonly List<ItemDropRenderData> _itemDropRenderScratch = new();
         public IReadOnlyList<DroppedItem> DroppedItems => _droppedItems;
 
@@ -61,6 +62,7 @@ namespace Cubuild
                 {
                     ItemId = d.ItemId,
                     Count = d.Count,
+                    Damage = GetDroppedToolDamage(d),
                     X = d.Position.X,
                     Y = d.Position.Y,
                     Z = d.Position.Z,
@@ -85,12 +87,15 @@ namespace Cubuild
         public void RestoreDroppedItems(IEnumerable<SavedDroppedItem>? items)
         {
             _droppedItems.Clear();
+            _droppedToolDamage.Clear();
             if (items == null) return;
             foreach (var s in items)
             {
                 if (s.ItemId <= 0 || s.Count <= 0) continue;
                 if (s.Age >= ItemDropDespawnTime) continue;
-                _droppedItems.Add(new DroppedItem
+                int maxDamage = ItemRegistry.DurabilityOf(s.ItemId);
+                if (maxDamage > 0 && (s.Count != 1 || s.Damage >= maxDamage)) continue;
+                var drop = new DroppedItem
                 {
                     ItemId = s.ItemId,
                     Count = s.Count,
@@ -106,7 +111,10 @@ namespace Cubuild
                     SpinAxisZ = s.SpinAxisZ,
                     SpinSpeed = s.SpinSpeed,
                     FlyTime = Math.Max(0f, s.FlyTime),
-                });
+                };
+                _droppedItems.Add(drop);
+                if (maxDamage > 0 && drop.Count == 1 && s.Damage >= 0 && s.Damage < maxDamage)
+                    _droppedToolDamage[drop] = s.Damage;
             }
         }
         /// <summary>Reusable render snapshot of all current drops (no per-frame allocation).</summary>
@@ -203,6 +211,7 @@ namespace Cubuild
                 || drop.Count <= 0 || drop.Age <= ItemDropPickupDelay || drop.FlyTime > 0f
                 || !_droppedItems.Contains(drop)
                 || !IsItemDropInPickupRange(drop, steve.Position)) return false;
+            if (ItemRegistry.DurabilityOf(drop.ItemId) > 0) return false;
 
             if (drop.IsTradeParcel)
             {
@@ -215,7 +224,7 @@ namespace Cubuild
                     || !sender.TryCommitTradeParcel(steve, drop)) return false;
 
                 pickedUp = drop.Count;
-                _droppedItems.Remove(drop);
+                RemoveDroppedItem(drop);
                 drop.TradeSender = null;
                 drop.TradeRecipient = null;
                 drop.TradeEscrowCount = 0;
@@ -232,15 +241,16 @@ namespace Cubuild
 
             drop.Count -= amount;
             pickedUp = amount;
-            if (drop.Count <= 0) _droppedItems.Remove(drop);
+            if (drop.Count <= 0) RemoveDroppedItem(drop);
             return true;
         }
 
         /// <summary>Spawns a physical item drop at a world position (survival only). If
         /// <paramref name="throwVelocity"/> is given the drop flies that way (thrown items);
         /// otherwise it gets a small random kick.</summary>
-        public void SpawnItemDrop(int itemId, int count, Point3D worldPos, Point3D? throwVelocity = null)
-            => SpawnItemDropCore(itemId, count, worldPos, throwVelocity, null, null, 0);
+        public void SpawnItemDrop(int itemId, int count, Point3D worldPos,
+            Point3D? throwVelocity = null, int toolDamage = 0)
+            => SpawnItemDropCore(itemId, count, worldPos, throwVelocity, null, null, 0, toolDamage);
 
         /// <summary>Creates one bounded physical proxy for an authoritative cooperative trade.
         /// The sender's inventory is reserved, not debited, until recipient pickup succeeds.</summary>
@@ -248,13 +258,13 @@ namespace Cubuild
             int count, Point3D worldPos, Point3D throwVelocity, out DroppedItem? parcel)
         {
             parcel = null;
-            int cap = Math.Min(MaxStackSize, ItemRegistry.StackSizeOf(itemId));
+            int cap = InventoryStackCap(itemId);
             if (!IsAuthoritative || sender == null || recipient == null
                 || ReferenceEquals(sender, recipient) || itemId <= 0 || count <= 0
                 || count > cap || recipient.HasIncomingTradeParcel
                 || !sender.TryReserveTradeParcel(itemId, count)) return false;
 
-            SpawnItemDropCore(itemId, count, worldPos, throwVelocity, sender, recipient, count);
+            SpawnItemDropCore(itemId, count, worldPos, throwVelocity, sender, recipient, count, 0);
             parcel = _droppedItems[_droppedItems.Count - 1];
             sender.RegisterTradeParcel(this, parcel);
             recipient.RegisterIncomingTradeParcel(parcel);
@@ -262,7 +272,8 @@ namespace Cubuild
         }
 
         private void SpawnItemDropCore(int itemId, int count, Point3D worldPos,
-            Point3D? throwVelocity, SteveMob? sender, SteveMob? recipient, int escrowCount)
+            Point3D? throwVelocity, SteveMob? sender, SteveMob? recipient, int escrowCount,
+            int toolDamage)
         {
             if (itemId <= 0 || count <= 0) return;
             if (_droppedItems.Count > 256) RemoveDroppedItemAt(0); // hard cap
@@ -290,6 +301,9 @@ namespace Cubuild
                 TradeRecipient = recipient,
                 TradeEscrowCount = escrowCount,
             };
+            int maxDamage = ItemRegistry.DurabilityOf(itemId);
+            if (maxDamage > 0 && count == 1 && toolDamage >= 0 && toolDamage < maxDamage)
+                _droppedToolDamage[drop] = toolDamage;
             // Random tumble: a random axis and a decent spin rate so it reads physical.
             drop.SpinAxisX = (float)(rand.NextDouble() * 2.0 - 1.0);
             drop.SpinAxisY = (float)(rand.NextDouble() * 2.0 - 1.0);
@@ -312,8 +326,7 @@ namespace Cubuild
         internal void RemoveTradeParcelProxy(DroppedItem drop)
         {
             if (drop == null) return;
-            int index = _droppedItems.IndexOf(drop);
-            if (index >= 0) _droppedItems.RemoveAt(index);
+            RemoveDroppedItem(drop);
             drop.TradeSender = null;
             drop.TradeRecipient = null;
             drop.TradeEscrowCount = 0;
@@ -323,8 +336,18 @@ namespace Cubuild
         {
             var drop = _droppedItems[index];
             _droppedItems.RemoveAt(index);
+            _droppedToolDamage.Remove(drop);
             if (drop.IsTradeParcel) drop.TradeSender!.CancelTradeParcel(drop);
         }
+
+        private void RemoveDroppedItem(DroppedItem drop)
+        {
+            _droppedItems.Remove(drop);
+            _droppedToolDamage.Remove(drop);
+        }
+
+        private int GetDroppedToolDamage(DroppedItem drop)
+            => _droppedToolDamage.TryGetValue(drop, out int damage) ? damage : 0;
 
         /// <summary>Adds items to the inventory (e.g. a mined block or collected drop), stacking up to
         /// the item's own stack size (tools cap at 1): hotbar first (matching then empty), then
@@ -344,7 +367,7 @@ namespace Cubuild
             if (itemId <= 0 || count <= 0) return false;
             int remaining = count;
             int air = BlockRegistry.AirId;
-            int cap = Math.Min(MaxStackSize, ItemRegistry.StackSizeOf(itemId));
+            int cap = InventoryStackCap(itemId);
 
             for (int i = 0; i < HotbarSlots && remaining > 0; i++)
             {
@@ -371,6 +394,7 @@ namespace Cubuild
                     int add = Math.Min(remaining, cap);
                     Hotbar[i] = itemId;
                     HotbarCounts[i] = add;
+                    HotbarDamage[i] = 0;
                     remaining -= add;
                 }
             }
@@ -395,9 +419,11 @@ namespace Cubuild
         /// <paramref name="count"/> when the inventory is full or partly full - callers that
         /// destroy a source (like the ground-drop magnet) must use this return value to decide
         /// whether to remove it or shrink it, never just assume everything fitted.</summary>
-        public int CollectItem(int itemId, int count = 1)
+        public int CollectItem(int itemId, int count = 1, int toolDamage = 0)
         {
             if (itemId <= 0 || count <= 0) return 0;
+            if (ItemRegistry.DurabilityOf(itemId) > 0)
+                return count == 1 && TryAddToolInstance(itemId, toolDamage) ? 1 : 0;
             int air = BlockRegistry.AirId;
 
             // A hotbar slot already holding this item is the best merge target.
@@ -415,6 +441,7 @@ namespace Cubuild
                 if (Hotbar[i] == air)
                 {
                     Hotbar[i] = itemId;
+                    HotbarDamage[i] = 0;
                     TryAddToInventory(itemId, count, out int added);
                     if (SelectedBlock <= 0)
                     {
@@ -439,10 +466,16 @@ namespace Cubuild
             if (HeldStack is not { } held) return;
             int itemId = held.ItemId;
             int count = held.Count;
-            if (itemId <= 0 || count <= 0) { HeldStack = null; return; }
+            if (itemId <= 0 || count <= 0) { HeldStack = null; HeldDurability = 0; return; }
 
+            int damage = HeldDurability;
             HeldStack = null; // clear first so a failed add can't recurse back into the cursor
-            TryAddToInventory(itemId, count, out int added);
+            HeldDurability = 0;
+            int added;
+            if (ItemRegistry.DurabilityOf(itemId) > 0)
+                added = TryAddToolInstance(itemId, damage) ? 1 : 0;
+            else
+                TryAddToInventory(itemId, count, out added);
             int leftover = count - added;
             // Creative is infinite anyway, so overflow is discarded rather than dropped on the
             // floor - and survival drops don't magnetise in creative, so a spawned one would
@@ -450,7 +483,8 @@ namespace Cubuild
             if (leftover > 0 && !IsCreative)
             {
                 SpawnItemDrop(itemId, leftover, new Point3D(
-                    LocalPlayer.Position.X, LocalPlayer.Position.Y - EyeHeight + 0.4, LocalPlayer.Position.Z));
+                    LocalPlayer.Position.X, LocalPlayer.Position.Y - EyeHeight + 0.4, LocalPlayer.Position.Z),
+                    toolDamage: ItemRegistry.DurabilityOf(itemId) > 0 ? damage : 0);
             }
         }
 
@@ -473,15 +507,72 @@ namespace Cubuild
         }
 
         /// <summary>The stack riding the mouse cursor while the inventory is open.</summary>
-        public (int ItemId, int Count)? HeldStack { get; set; }
+        private (int ItemId, int Count)? _heldStack;
+        public (int ItemId, int Count)? HeldStack
+        {
+            get => _heldStack;
+            set
+            {
+                if (!_heldStack.HasValue || !value.HasValue
+                    || _heldStack.Value.ItemId != value.Value.ItemId
+                    || _heldStack.Value.Count != value.Value.Count)
+                    HeldDurability = 0;
+                _heldStack = value;
+            }
+        }
+        /// <summary>Damage of the one durable item on the cursor (non-durable stacks use zero).</summary>
+        public int HeldDurability { get; set; }
 
         /// <summary>Restores the whole bag from a save (Minecraft-style: everything persists).</summary>
         public void RestoreBag(ReadOnlySpan<InventorySlot> slots)
         {
             for (int i = 0; i < BagSlotCount; i++)
             {
-                _bagSlots[i] = i < slots.Length ? slots[i] : default;
+                _bagSlots[i] = i < slots.Length ? NormalizeSlot(slots[i]) : default;
             }
+        }
+
+        private static InventorySlot NormalizeSlot(InventorySlot slot)
+        {
+            if (slot.IsEmpty || slot.ItemId <= 0) return default;
+            int max = ItemRegistry.DurabilityOf(slot.ItemId);
+            if (max <= 0) slot.Damage = 0;
+            else
+            {
+                if (slot.Damage < 0 || slot.Damage >= max) return default;
+                slot.Count = 1;
+            }
+            return slot;
+        }
+
+        private static int InventoryStackCap(int itemId)
+            => ItemRegistry.DurabilityOf(itemId) > 0
+                ? 1 : Math.Min(MaxStackSize, ItemRegistry.StackSizeOf(itemId));
+
+        private bool TryAddToolInstance(int itemId, int damage)
+        {
+            int max = ItemRegistry.DurabilityOf(itemId);
+            if (max <= 0 || damage < 0 || damage >= max) return false;
+            for (int i = 0; i < HotbarSlots; i++)
+            {
+                if (Hotbar[i] != BlockRegistry.AirId) continue;
+                Hotbar[i] = itemId;
+                HotbarCounts[i] = 1;
+                HotbarDamage[i] = damage;
+                if (SelectedBlock <= 0)
+                {
+                    SelectedBlock = itemId;
+                    SelectedSlot = i;
+                }
+                return true;
+            }
+            for (int i = 0; i < BagSlotCount; i++)
+            {
+                if (!_bagSlots[i].IsEmpty) continue;
+                _bagSlots[i] = new InventorySlot { ItemId = itemId, Count = 1, Damage = damage };
+                return true;
+            }
+            return false;
         }
 
         // Unified slot access: 0..39 = bag, 40..49 = hotbar.
@@ -491,7 +582,7 @@ namespace Cubuild
             int hi = slot - BagSlotCount;
             if (hi >= 0 && hi < HotbarSlots)
             {
-                return new InventorySlot { ItemId = Hotbar[hi], Count = Hotbar[hi] > 0 ? HotbarCounts[hi] : 0 };
+                return NormalizeSlot(new InventorySlot { ItemId = Hotbar[hi], Count = Hotbar[hi] > 0 ? HotbarCounts[hi] : 0, Damage = HotbarDamage[hi] });
             }
             return default;
         }
@@ -500,7 +591,7 @@ namespace Cubuild
         {
             if (slot < BagSlotCount)
             {
-                _bagSlots[slot] = contents;
+                _bagSlots[slot] = NormalizeSlot(contents);
                 return;
             }
             int hi = slot - BagSlotCount;
@@ -509,11 +600,23 @@ namespace Cubuild
             {
                 Hotbar[hi] = BlockRegistry.AirId;
                 HotbarCounts[hi] = 0;
+                HotbarDamage[hi] = 0;
             }
             else
             {
-                Hotbar[hi] = contents.ItemId;
-                HotbarCounts[hi] = contents.Count;
+                contents = NormalizeSlot(contents);
+                if (contents.IsEmpty)
+                {
+                    Hotbar[hi] = BlockRegistry.AirId;
+                    HotbarCounts[hi] = 0;
+                    HotbarDamage[hi] = 0;
+                }
+                else
+                {
+                    Hotbar[hi] = contents.ItemId;
+                    HotbarCounts[hi] = contents.Count;
+                    HotbarDamage[hi] = contents.Damage;
+                }
             }
         }
 
@@ -537,11 +640,12 @@ namespace Cubuild
                 {
                     int heldId = held.Value.ItemId;
                     int heldCount = held.Value.Count;
-                    int cap = ItemRegistry.StackSizeOf(heldId);
+                    int cap = InventoryStackCap(heldId);
                     if (clicked.IsEmpty)
                     {
-                        SetSlot(slot, new InventorySlot { ItemId = heldId, Count = heldCount });
+                        SetSlot(slot, new InventorySlot { ItemId = heldId, Count = heldCount, Damage = HeldDurability });
                         HeldStack = null;
+                        HeldDurability = 0;
                     }
                     else if (clicked.ItemId == heldId && clicked.Count < cap)
                     {
@@ -550,17 +654,20 @@ namespace Cubuild
                         SetSlot(slot, clicked);
                         int nc = heldCount - add;
                         HeldStack = nc > 0 ? (heldId, nc) : null;
+                        if (nc <= 0) HeldDurability = 0;
                     }
                     else
                     {
                         // Swap.
-                        SetSlot(slot, new InventorySlot { ItemId = heldId, Count = heldCount });
+                        SetSlot(slot, new InventorySlot { ItemId = heldId, Count = heldCount, Damage = HeldDurability });
                         HeldStack = (clicked.ItemId, clicked.Count);
+                        HeldDurability = clicked.Damage;
                     }
                 }
                 else if (!clicked.IsEmpty)
                 {
                     HeldStack = (clicked.ItemId, clicked.Count);
+                    HeldDurability = clicked.Damage;
                     ClearSlot(slot);
                 }
             }
@@ -570,14 +677,14 @@ namespace Cubuild
                 if (held.HasValue)
                 {
                     int heldId = held.Value.ItemId;
-                    int cap = ItemRegistry.StackSizeOf(heldId);
+                    int cap = InventoryStackCap(heldId);
                     bool canPlace = clicked.IsEmpty
                         || (clicked.ItemId == heldId && clicked.Count < cap);
                     if (canPlace)
                     {
                         if (clicked.IsEmpty)
                         {
-                            SetSlot(slot, new InventorySlot { ItemId = heldId, Count = 1 });
+                            SetSlot(slot, new InventorySlot { ItemId = heldId, Count = 1, Damage = HeldDurability });
                         }
                         else
                         {
@@ -586,12 +693,14 @@ namespace Cubuild
                         }
                         int nc = held.Value.Count - 1;
                         HeldStack = nc > 0 ? (heldId, nc) : null;
+                        if (nc <= 0) HeldDurability = 0;
                     }
                 }
                 else if (!clicked.IsEmpty && clicked.Count > 1)
                 {
                     int half = (clicked.Count + 1) / 2;
                     HeldStack = (clicked.ItemId, half);
+                    HeldDurability = 0; // durable tools have stack size one and cannot be split
                     clicked.Count -= half;
                     SetSlot(slot, clicked);
                 }
@@ -640,10 +749,11 @@ namespace Cubuild
                 double ox = (rand.NextDouble() - 0.5) * 0.3;
                 double oz = (rand.NextDouble() - 0.5) * 0.3;
                 SpawnItemDrop(held.Value.ItemId, 1,
-                    new Point3D(LocalPlayer.Position.X + ox, LocalPlayer.Position.Y, LocalPlayer.Position.Z + oz), throwVel);
+                    new Point3D(LocalPlayer.Position.X + ox, LocalPlayer.Position.Y, LocalPlayer.Position.Z + oz),
+                    throwVel, drop == 1 ? HeldDurability : 0);
             }
             int nc = held.Value.Count - drop;
-            if (nc <= 0) HeldStack = null;
+            if (nc <= 0) { HeldStack = null; HeldDurability = 0; }
             else HeldStack = (held.Value.ItemId, nc);
         }
 
@@ -656,7 +766,7 @@ namespace Cubuild
             if (contents.IsEmpty) return;
             int remaining = contents.Count;
             int air = BlockRegistry.AirId;
-            int cap = ItemRegistry.StackSizeOf(contents.ItemId);
+            int cap = InventoryStackCap(contents.ItemId);
 
             if (slot < BagSlotCount)
             {
@@ -677,6 +787,7 @@ namespace Cubuild
                         int add = Math.Min(remaining, cap);
                         Hotbar[i] = contents.ItemId;
                         HotbarCounts[i] = add;
+                        HotbarDamage[i] = contents.Damage;
                         remaining -= add;
                     }
                 }
@@ -698,14 +809,14 @@ namespace Cubuild
                     if (_bagSlots[i].IsEmpty)
                     {
                         int add = Math.Min(remaining, cap);
-                        _bagSlots[i] = new InventorySlot { ItemId = contents.ItemId, Count = add };
+                        _bagSlots[i] = new InventorySlot { ItemId = contents.ItemId, Count = add, Damage = contents.Damage };
                         remaining -= add;
                     }
                 }
             }
 
             if (remaining <= 0) ClearSlot(slot);
-            else SetSlot(slot, new InventorySlot { ItemId = contents.ItemId, Count = remaining });
+            else SetSlot(slot, new InventorySlot { ItemId = contents.ItemId, Count = remaining, Damage = contents.Damage });
         }
 
         /// <summary>Q while hovering an inventory slot: throws one item from that slot.</summary>
@@ -714,10 +825,12 @@ namespace Cubuild
             if (slot < 0 || slot >= BagSlotCount + HotbarSlots) return;
             var contents = GetSlot(slot);
             if (contents.IsEmpty) return;
-            SpawnItemDrop(contents.ItemId, 1, new Point3D(LocalPlayer.Position.X, LocalPlayer.Position.Y, LocalPlayer.Position.Z), ThrowVelocity());
+            SpawnItemDrop(contents.ItemId, 1,
+                new Point3D(LocalPlayer.Position.X, LocalPlayer.Position.Y, LocalPlayer.Position.Z),
+                ThrowVelocity(), contents.Damage);
             int nc = contents.Count - 1;
             if (nc <= 0) ClearSlot(slot);
-            else SetSlot(slot, new InventorySlot { ItemId = contents.ItemId, Count = nc });
+            else SetSlot(slot, new InventorySlot { ItemId = contents.ItemId, Count = nc, Damage = contents.Damage });
         }
 
         /// <summary>Q: throws one item from the selected hotbar stack into the world.</summary>
@@ -726,11 +839,14 @@ namespace Cubuild
             int air = BlockRegistry.AirId;
             int itemId = Hotbar[SelectedSlot];
             if (itemId == air || HotbarCounts[SelectedSlot] <= 0) return;
-            SpawnItemDrop(itemId, 1, new Point3D(LocalPlayer.Position.X, LocalPlayer.Position.Y, LocalPlayer.Position.Z), ThrowVelocity());
+            SpawnItemDrop(itemId, 1,
+                new Point3D(LocalPlayer.Position.X, LocalPlayer.Position.Y, LocalPlayer.Position.Z),
+                ThrowVelocity(), HotbarDamage[SelectedSlot]);
             HotbarCounts[SelectedSlot]--;
             if (HotbarCounts[SelectedSlot] <= 0)
             {
                 Hotbar[SelectedSlot] = air;
+                HotbarDamage[SelectedSlot] = 0;
                 if (SelectedBlock == itemId) SelectedBlock = air;
             }
         }
@@ -753,6 +869,7 @@ namespace Cubuild
                 if (HotbarCounts[i] <= 0)
                 {
                     Hotbar[i] = air;
+                    HotbarDamage[i] = 0;
                     if (SelectedBlock == itemId && SelectedSlot == i) SelectedBlock = air;
                 }
             }
@@ -786,12 +903,27 @@ namespace Cubuild
             return true;
         }
 
-        /// <summary>Stub: mining durability for tools. The data model already carries toolType /
-        /// toolLevel / durability per item; decrementing durability on block breaks and breaking
-        /// the tool at 0 is the next behaviour layer to wire up here.</summary>
-        public void DamageSelectedTool(int brokenBlockId)
+        /// <summary>Applies one successful survival-use to the selected durable item.</summary>
+        public bool DamageSelectedTool(int brokenBlockId, bool allowNonMiningDurability = false)
         {
-            // TODO: durability mechanics (needs a durability field on InventorySlot + save support).
+            if (IsCreative || SelectedSlot < 0 || SelectedSlot >= HotbarSlots) return false;
+            int itemId = Hotbar[SelectedSlot];
+            if (itemId <= 0 || HotbarCounts[SelectedSlot] <= 0) return false;
+            int maxDamage = ItemRegistry.DurabilityOf(itemId);
+            if (maxDamage <= 0 || (!allowNonMiningDurability
+                && string.IsNullOrWhiteSpace(ItemRegistry.ToolTypeOf(itemId)))) return false;
+
+            int damage = Math.Max(0, HotbarDamage[SelectedSlot]) + 1;
+            if (damage >= maxDamage)
+            {
+                Hotbar[SelectedSlot] = BlockRegistry.AirId;
+                HotbarCounts[SelectedSlot] = 0;
+                HotbarDamage[SelectedSlot] = 0;
+                if (SelectedBlock == itemId) SelectedBlock = BlockRegistry.AirId;
+                return true;
+            }
+            HotbarDamage[SelectedSlot] = damage;
+            return false;
         }
 
         // ---- physics constants (shared with render layer for third-person view) ----
@@ -883,6 +1015,7 @@ namespace Cubuild
             {
                 Hotbar[i] = i < BlockRegistry.Hotbar.Count ? BlockRegistry.Hotbar[i] : BlockRegistry.AirId;
             }
+            Array.Clear(HotbarDamage, 0, HotbarDamage.Length);
             SelectedBlock = Math.Max(0, Hotbar[0]);
         }
 

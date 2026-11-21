@@ -181,6 +181,9 @@ namespace Cubuild
         /// </summary>
         public void CraftingClickSlot(int slot, bool rightClick)
         {
+            // The compact recipe grid stores item/count pairs only; leave a durable instance on
+            // the cursor instead of losing its per-instance damage in that lossy representation.
+            if (HeldDurability > 0) return;
             if (slot < 0 || slot >= 9) return;
             if (!SlotInBox(slot, CraftingSize)) return;
             var held = HeldStack;
@@ -251,6 +254,7 @@ namespace Cubuild
         /// </summary>
         public bool TryCraft()
         {
+            if (HeldDurability > 0) return false;
             if (!CraftingResult.HasValue) return false;
             int outId = CraftingResult.Value.ItemId;
             int outCount = CraftingResult.Value.Count;

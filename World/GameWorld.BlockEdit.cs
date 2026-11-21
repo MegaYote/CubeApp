@@ -24,7 +24,6 @@ namespace Cubuild
             var remove = pickResult.Value.Remove;
             if (TryBreakBlockAt(remove.x, remove.y, remove.z, out removedBlockId))
             {
-                if (!IsCreative) DamageSelectedTool(removedBlockId);
                 removedPos = remove;
                 return true;
             }
@@ -36,11 +35,14 @@ namespace Cubuild
         /// With <paramref name="chop"/> (hatchet or flint right-click) a log strips: the
         /// hatchet makes 1-4 planks, flint makes a workbench (always). The hatchet can also
         /// strip planks into 1-4 sticks.</summary>
-        public bool TryBreakBlockAt(int x, int y, int z, out int removedBlockId, WoodChopKind chop = WoodChopKind.None)
+        public bool TryBreakBlockAt(int x, int y, int z, out int removedBlockId,
+            WoodChopKind chop = WoodChopKind.None, bool damageTool = true)
         {
             removedBlockId = 0;
-            if (!Chunks.TryGetLoadedBlock(x, y, z, out removedBlockId)) return false;
+            if (!Chunks.TryGetLoadedBlock(x, y, z, out removedBlockId)
+                || removedBlockId == BlockRegistry.AirId) return false;
             if (!Chunks.TrySetBlock(x, y, z, BlockRegistry.AirId)) return false;
+            if (damageTool && !IsCreative) DamageSelectedTool(removedBlockId);
             OnSapTorchBlockChanged(x, y, z, BlockRegistry.AirId, removedBlockId);
             OnBombBlockChanged(x, y, z, BlockRegistry.AirId, removedBlockId);
 
@@ -425,19 +427,15 @@ var place = pickResult.Value.Place;
                     // Convert planks -> treated_planks
                     Chunks.TrySetBlock(hit.x, hit.y, hit.z, treatedPlanksId);
 
-                    // Track sealant uses per hotbar slot (8 uses max)
+                    // Track sealant use through the shared persisted durability counter.
                     if (!IsCreative && slotHasSealant)
                     {
-                        // Increment use count for this slot (first use = 1, etc.)
-                        int uses = _sealantUses.TryGetValue(slot, out int u) ? u + 1 : 1;
-                        _sealantUses[slot] = uses;
-
-                        // After 8 uses, convert to empty bucket and sync SelectedBlock
-                        if (uses >= 8)
+                        // After eight uses, convert to an empty bucket and sync SelectedBlock.
+                        if (DamageSelectedTool(0, allowNonMiningDurability: true))
                         {
                             Hotbar[slot] = bucketId;
                             HotbarCounts[slot] = 1;
-                            _sealantUses.Remove(slot);
+                            HotbarDamage[slot] = 0;
                             SelectedBlock = bucketId; // instant sync so next click is blocked
                         }
                     }
@@ -969,8 +967,26 @@ var place = pickResult.Value.Place;
         public bool TryMeleeAttackEntity(Point3D origin, Point3D direction)
         {
             TryPickBlock(origin, direction, out double blockDistance);
+            var before = new Dictionary<MobEntity, (int Health, int VehicleHits)>();
+            foreach (var candidate in Entities.Mobs)
+                if (candidate is MobEntity mob)
+                    before[mob] = (mob.Health, mob.VehicleMeleeHitCount);
             if (!Entities.TryAttackMob(origin, direction, blockDistance, IsCreative, out var brokenVehicle))
                 return false;
+            bool successfulUse = brokenVehicle != null;
+            if (!successfulUse)
+            {
+                foreach (var candidate in Entities.Mobs)
+                {
+                    if (candidate is not MobEntity mob || !before.TryGetValue(mob, out var previous)) continue;
+                    if (mob.Health != previous.Health || mob.VehicleMeleeHitCount != previous.VehicleHits)
+                    {
+                        successfulUse = true;
+                        break;
+                    }
+                }
+            }
+            if (!IsCreative && successfulUse) DamageSelectedTool(0, allowNonMiningDurability: true);
 
             if (brokenVehicle is CartEntity cart && ReferenceEquals(RidingCart, cart)) DismountCart();
             else if (brokenVehicle is BoatEntity boat && ReferenceEquals(Riding, boat)) DismountBoat();

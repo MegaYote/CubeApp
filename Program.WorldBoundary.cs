@@ -405,9 +405,12 @@ namespace Cubuild
             Array.Copy(source.Hotbar, destination.Hotbar, Math.Min(source.Hotbar.Length, destination.Hotbar.Length));
             Array.Copy(source.HotbarCounts, destination.HotbarCounts,
                 Math.Min(source.HotbarCounts.Length, destination.HotbarCounts.Length));
+            Array.Copy(source.HotbarDamage, destination.HotbarDamage,
+                Math.Min(source.HotbarDamage.Length, destination.HotbarDamage.Length));
             destination.SetSelectedSlot(Math.Clamp(source.SelectedSlot, 0, GameWorld.HotbarSlots - 1));
             destination.RestoreBag(source.BagSlots.ToArray());
             destination.HeldStack = source.HeldStack;
+            destination.HeldDurability = source.HeldDurability;
         }
 
         private void SetStatusToast(string message)

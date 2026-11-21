@@ -129,6 +129,8 @@ namespace Cubuild
         /// <paramref name="slot"/>: 0 = input, 1 = fuel, 2 = output (collect only).</summary>
         public void SmeltClickSlot(int slot, bool rightClick)
         {
+            // Smelt slots store item/count pairs only, so don't move a worn instance into them.
+            if (HeldDurability > 0) return;
             if (slot == 2)
             {
                 CollectSmeltOutput(rightClick);

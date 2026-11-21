@@ -6,7 +6,7 @@ namespace Cubuild
 {
     public sealed partial class Program
     {
-        /// <summary>Headless round-trip check for the v26 save payload. Run with
+        /// <summary>Headless round-trip check for the v27 save payload. Run with
         /// <c>--save-selftest</c>; writes save_selftest_result.txt next to the exe.</summary>
         private static void RunSaveSelfTest()
         {
@@ -33,6 +33,16 @@ namespace Cubuild
                     PlayerHealth = 9,
                     WorldTime = 123456,
                 };
+                int wornPick = ItemRegistry.GetId("flint_pickaxe");
+                RunToolDurabilityInventoryChecks(wornPick);
+                save.Hotbar[2] = wornPick;
+                save.HotbarCounts[2] = 1;
+                save.HotbarDamage[2] = 17;
+                save.Bag[7] = new InventorySlot { ItemId = wornPick, Count = 1, Damage = 23 };
+                save.HasHeldStack = true;
+                save.HeldItemId = wornPick;
+                save.HeldCount = 1;
+                save.HeldDamage = 31;
                 save.CaptureCurrentCustomPalette();
                 save.TerritoryTotalSeconds = 987.5;
                 save.TerritoryEstablished = true;
@@ -56,6 +66,11 @@ namespace Cubuild
                     SpinSpeed = 2.0f,
                     FlyTime = 0.25f,
                 });
+                save.DroppedItems.Add(new SavedDroppedItem
+                {
+                    ItemId = wornPick, Count = 1, Damage = 29,
+                    X = 4.0, Y = 5.0, Z = 6.0, RotW = 1f,
+                });
                 save.Mobs.Add(new SavedMob
                 {
                     Type = "cart", X = 1, Y = 2, Z = 3, Yaw = 0.5f,
@@ -75,9 +90,19 @@ namespace Cubuild
                 save.Mobs.Add(new SavedMob
                 {
                     Type = "orecart", X = 3, Y = 2, Z = 3, Yaw = 0,
+                    CargoSlots = CreateCargoFixture(wornPick),
                     HasVehicleState = true, VehicleSpeed = -1.5f,
                     VehicleVelocityX = 0.01, VehicleVelocityY = -0.5, VehicleVelocityZ = 0.02,
                     VehicleFacing = 2,
+                });
+                var steveInventory = new InventorySlot[SteveMob.InventorySlotCount];
+                steveInventory[3] = new InventorySlot { ItemId = wornPick, Count = 1, Damage = 41 };
+                save.Mobs.Add(new SavedMob
+                {
+                    Type = "steve", X = 4, Y = 2, Z = 3, Yaw = 0,
+                    CargoSlots = Array.Empty<InventorySlot>(),
+                    SteveInventory = steveInventory,
+                    StevePlannerStatePresent = true,
                 });
 
                 string path = Path.Combine(Path.GetTempPath(), "cubuild_save_selftest.cubuild");
@@ -98,8 +123,14 @@ namespace Cubuild
                 if (loaded.DroppedItems.Count != save.DroppedItems.Count) throw new Exception("drop count");
                 if (loaded.DroppedItems[0].ItemId != save.DroppedItems[0].ItemId) throw new Exception("drop item");
                 if (loaded.DroppedItems[0].Age != save.DroppedItems[0].Age) throw new Exception("drop age");
-                if (loaded.Mobs.Count != 3) throw new Exception("vehicle count");
-                for (int i = 0; i < save.Mobs.Count; i++)
+                if (loaded.DroppedItems[1].Damage != 29) throw new Exception("dropped tool durability");
+                if (loaded.Mobs.Count != 4) throw new Exception("mob count");
+                if (loaded.HotbarDamage[2] != 17 || loaded.Bag[7].Damage != 23
+                    || loaded.HeldDamage != 31) throw new Exception("player tool durability");
+                if (loaded.Mobs[2].CargoSlots[0].Damage != 37
+                    || loaded.Mobs[3].SteveInventory[3].Damage != 41)
+                    throw new Exception("mob inventory tool durability");
+                for (int i = 0; i < 3; i++)
                 {
                     var expected = save.Mobs[i];
                     var actual = loaded.Mobs[i];
@@ -121,6 +152,58 @@ namespace Cubuild
             {
                 try { File.WriteAllText(resultPath, "FAIL\n" + ex); } catch { }
             }
+        }
+
+        private static InventorySlot[] CreateCargoFixture(int toolId)
+        {
+            var slots = new InventorySlot[OreCartEntity.CargoSlotCount];
+            slots[0] = new InventorySlot { ItemId = toolId, Count = 1, Damage = 37 };
+            return slots;
+        }
+
+        private static void RunToolDurabilityInventoryChecks(int toolId)
+        {
+            using var world = new GameWorld(9876, "DurabilitySelfTest", 1, 1) { Mode = GameMode.Survival };
+            for (int i = 0; i < GameWorld.HotbarSlots; i++)
+            {
+                world.Hotbar[i] = BlockRegistry.AirId;
+                world.HotbarCounts[i] = 0;
+                world.HotbarDamage[i] = 0;
+            }
+            var bag = new InventorySlot[40];
+            bag[0] = new InventorySlot { ItemId = toolId, Count = 1, Damage = 17 };
+            world.RestoreBag(bag);
+            world.QuickMoveSlot(0);
+            if (world.Hotbar[0] != toolId || world.HotbarDamage[0] != 17 || !world.BagSlots[0].IsEmpty)
+                throw new Exception("quick-move durability");
+            world.QuickMoveSlot(40);
+            if (world.BagSlots[0].Damage != 17 || world.Hotbar[0] != BlockRegistry.AirId)
+                throw new Exception("reverse quick-move durability");
+            world.CursorClickSlot(0, rightClick: false);
+            if (world.HeldStack?.ItemId != toolId || world.HeldDurability != 17)
+                throw new Exception("cursor pickup durability");
+            world.CursorClickSlot(40, rightClick: false);
+            if (world.HotbarDamage[0] != 17 || world.HeldStack.HasValue)
+                throw new Exception("cursor placement durability");
+
+            world.SelectedSlot = 0;
+            world.SelectedBlock = toolId;
+            world.DamageSelectedTool(0);
+            if (world.HotbarDamage[0] != 18) throw new Exception("successful-use damage");
+            world.Mode = GameMode.Creative;
+            world.DamageSelectedTool(0, allowNonMiningDurability: true);
+            if (world.HotbarDamage[0] != 18) throw new Exception("creative durability immunity");
+            world.Mode = GameMode.Survival;
+            world.HotbarDamage[0] = ItemRegistry.DurabilityOf(toolId) - 1;
+            if (!world.DamageSelectedTool(0) || world.Hotbar[0] != BlockRegistry.AirId
+                || world.HotbarCounts[0] != 0 || world.HotbarDamage[0] != 0)
+                throw new Exception("tool break cleanup");
+
+            world.SpawnItemDrop(toolId, 1, new Point3D(0, 0, 0), toolDamage: 29);
+            var drops = world.CaptureDroppedItems();
+            if (drops.Count != 1 || drops[0].Damage != 29) throw new Exception("tool drop damage capture");
+            world.RestoreDroppedItems(drops);
+            if (world.CaptureDroppedItems()[0].Damage != 29) throw new Exception("tool drop damage restore");
         }
 
         private static void RunSaveLoadTest(string savePath)

@@ -113,6 +113,7 @@ namespace Cubuild
                 SelectedSlot = world.SelectedSlot,
                 Hotbar = (int[])world.Hotbar.Clone(),
                 HotbarCounts = (int[])world.HotbarCounts.Clone(),
+                HotbarDamage = (int[])world.HotbarDamage.Clone(),
                 PlayerHealth = world.LocalPlayer.Health,
                 WorldTime = world.WorldTime,
                 SapTorchTimers = world.CaptureSapTorchBurnTimers(),
@@ -132,6 +133,7 @@ namespace Cubuild
                 save.HasHeldStack = true;
                 save.HeldItemId = held.Value.ItemId;
                 save.HeldCount = held.Value.Count;
+                save.HeldDamage = world.HeldDurability;
             }
             bool forceFullChunks = world.WorldGenVersion != GameWorld.GenerationVersion;
             foreach (var coord in world.Chunks.ModifiedChunks)
@@ -226,12 +228,14 @@ namespace Cubuild
                 || expected.SelectedSlot != actual.SelectedSlot || expected.PlayerHealth != actual.PlayerHealth
                 || expected.WorldTime != actual.WorldTime || expected.HasHeldStack != actual.HasHeldStack
                 || expected.HeldItemId != actual.HeldItemId || expected.HeldCount != actual.HeldCount
+                || expected.HeldDamage != actual.HeldDamage
                 || expected.LinkedPositiveXWorld != actual.LinkedPositiveXWorld
                 || expected.LinkedNegativeXWorld != actual.LinkedNegativeXWorld
                 || expected.LinkedPositiveZWorld != actual.LinkedPositiveZWorld
                 || expected.LinkedNegativeZWorld != actual.LinkedNegativeZWorld
                 || !expected.Hotbar.AsSpan().SequenceEqual(actual.Hotbar)
                 || !expected.HotbarCounts.AsSpan().SequenceEqual(actual.HotbarCounts)
+                || !expected.HotbarDamage.AsSpan().SequenceEqual(actual.HotbarDamage)
                 || expected.Bag.Length != actual.Bag.Length
                 || expected.Chunks.Count != actual.Chunks.Count
                 || expected.Mobs.Count != actual.Mobs.Count
@@ -239,7 +243,12 @@ namespace Cubuild
                 || expected.BombFuses.Count != actual.BombFuses.Count
                 || expected.BombProjectiles.Count != actual.BombProjectiles.Count) return false;
             for (int i = 0; i < expected.Bag.Length; i++)
-                if (expected.Bag[i].ItemId != actual.Bag[i].ItemId || expected.Bag[i].Count != actual.Bag[i].Count) return false;
+                if (expected.Bag[i].ItemId != actual.Bag[i].ItemId || expected.Bag[i].Count != actual.Bag[i].Count
+                    || expected.Bag[i].Damage != actual.Bag[i].Damage) return false;
+            for (int i = 0; i < expected.DroppedItems.Count; i++)
+                if (expected.DroppedItems[i].ItemId != actual.DroppedItems[i].ItemId
+                    || expected.DroppedItems[i].Count != actual.DroppedItems[i].Count
+                    || expected.DroppedItems[i].Damage != actual.DroppedItems[i].Damage) return false;
             for (int i = 0; i < expected.Chunks.Count; i++)
             {
                 var a = expected.Chunks[i];
@@ -309,10 +318,12 @@ namespace Cubuild
                     || a.SteveInventory.Length != b.SteveInventory.Length) return false;
                 for (int slot = 0; slot < a.CargoSlots.Length; slot++)
                     if (a.CargoSlots[slot].ItemId != b.CargoSlots[slot].ItemId
-                        || a.CargoSlots[slot].Count != b.CargoSlots[slot].Count) return false;
+                        || a.CargoSlots[slot].Count != b.CargoSlots[slot].Count
+                        || a.CargoSlots[slot].Damage != b.CargoSlots[slot].Damage) return false;
                 for (int slot = 0; slot < a.SteveInventory.Length; slot++)
                     if (a.SteveInventory[slot].ItemId != b.SteveInventory[slot].ItemId
-                        || a.SteveInventory[slot].Count != b.SteveInventory[slot].Count) return false;
+                        || a.SteveInventory[slot].Count != b.SteveInventory[slot].Count
+                        || a.SteveInventory[slot].Damage != b.SteveInventory[slot].Damage) return false;
             }
             for (int i = 0; i < expected.SapTorchTimers.Count; i++)
             {
@@ -468,16 +479,52 @@ namespace Cubuild
                 for (int i = 0; i < GameWorld.HotbarSlots; i++) world.Hotbar[i] = save.Hotbar[i];
             if (save.HotbarCounts != null && save.HotbarCounts.Length == GameWorld.HotbarSlots)
                 for (int i = 0; i < GameWorld.HotbarSlots; i++) world.HotbarCounts[i] = save.HotbarCounts[i];
+            for (int i = 0; i < GameWorld.HotbarSlots; i++)
+            {
+                int id = world.Hotbar[i];
+                int maxDamage = ItemRegistry.DurabilityOf(id);
+                int damage = save.FileVersion >= 27 && i < save.HotbarDamage.Length ? save.HotbarDamage[i] : 0;
+                if (maxDamage <= 0) damage = 0;
+                else if (damage >= maxDamage)
+                {
+                    world.Hotbar[i] = BlockRegistry.AirId;
+                    world.HotbarCounts[i] = 0;
+                    damage = 0;
+                }
+                else if (world.HotbarCounts[i] > 0) world.HotbarCounts[i] = 1;
+                else
+                {
+                    world.Hotbar[i] = BlockRegistry.AirId;
+                    world.HotbarCounts[i] = 0;
+                    damage = 0;
+                }
+                world.HotbarDamage[i] = damage;
+            }
             world.SetSelectedSlot(Math.Clamp(save.SelectedSlot, 0, GameWorld.HotbarSlots - 1));
             world.RestoreBag(save.Bag);
             world.HeldStack = save.HasHeldStack && save.HeldItemId > 0 && save.HeldCount > 0
                 ? (save.HeldItemId, save.HeldCount) : null;
+            int heldMaxDamage = save.HasHeldStack ? ItemRegistry.DurabilityOf(save.HeldItemId) : 0;
+            if (heldMaxDamage > 0 && world.HeldStack.HasValue)
+                world.HeldStack = (world.HeldStack.Value.ItemId, 1);
+            world.HeldDurability = heldMaxDamage > 0 && save.FileVersion >= 27
+                ? Math.Clamp(save.HeldDamage, 0, heldMaxDamage - 1) : 0;
+            if (heldMaxDamage > 0 && save.HeldDamage >= heldMaxDamage)
+            {
+                world.HeldStack = null;
+                world.HeldDurability = 0;
+            }
             world.LocalPlayer.Health = Math.Clamp(save.PlayerHealth, 0, 10);
             world.SetWorldTime(save.WorldTime);
             if (save.FileVersion >= 11) world.RestoreSapTorchBurnTimers(save.SapTorchTimers);
             else world.InitializeSapTorchBurnTimersForLoadedTorches();
             if (save.FileVersion >= 14) world.RestoreBombFuses(save.BombFuses);
             if (save.FileVersion >= 15) world.RestoreBombProjectiles(save.BombProjectiles);
+            foreach (var mob in save.Mobs)
+            {
+                for (int i = 0; i < mob.CargoSlots.Length; i++) mob.CargoSlots[i] = NormalizeSavedSlot(mob.CargoSlots[i]);
+                for (int i = 0; i < mob.SteveInventory.Length; i++) mob.SteveInventory[i] = NormalizeSavedSlot(mob.SteveInventory[i]);
+            }
             world.Entities.LoadMobs(save.Mobs);
             if (save.FileVersion >= 25)
             {
@@ -510,6 +557,19 @@ namespace Cubuild
             // The in-memory save now refers to installed numeric IDs. If a boundary handoff
             // repairs metadata and rewrites this save, it must embed the installed palette.
             save.CaptureCurrentCustomPalette();
+        }
+
+        private static InventorySlot NormalizeSavedSlot(InventorySlot slot)
+        {
+            if (slot.IsEmpty || slot.ItemId <= 0) return default;
+            int max = ItemRegistry.DurabilityOf(slot.ItemId);
+            if (max <= 0) slot.Damage = 0;
+            else
+            {
+                if (slot.Damage >= max) return default;
+                slot.Count = 1;
+            }
+            return slot;
         }
 
         private void ApplyV24CustomManifest(WorldSave save, GameWorld world)
@@ -629,14 +689,14 @@ namespace Cubuild
                 for (int i = 0; i < save.Hotbar.Length; i++) save.Hotbar[i] = Remap(save.Hotbar[i]);
             if (save.Bag != null)
                 for (int i = 0; i < save.Bag.Length; i++)
-                    save.Bag[i] = new InventorySlot { ItemId = Remap(save.Bag[i].ItemId), Count = save.Bag[i].Count };
+                    save.Bag[i] = new InventorySlot { ItemId = Remap(save.Bag[i].ItemId), Count = save.Bag[i].Count, Damage = save.Bag[i].Damage };
             if (save.HasHeldStack) save.HeldItemId = Remap(save.HeldItemId);
             foreach (var mob in save.Mobs)
             {
                 for (int i = 0; i < mob.CargoSlots.Length; i++)
-                    mob.CargoSlots[i] = new InventorySlot { ItemId = Remap(mob.CargoSlots[i].ItemId), Count = mob.CargoSlots[i].Count };
+                    mob.CargoSlots[i] = new InventorySlot { ItemId = Remap(mob.CargoSlots[i].ItemId), Count = mob.CargoSlots[i].Count, Damage = mob.CargoSlots[i].Damage };
                 for (int i = 0; i < mob.SteveInventory.Length; i++)
-                    mob.SteveInventory[i] = new InventorySlot { ItemId = Remap(mob.SteveInventory[i].ItemId), Count = mob.SteveInventory[i].Count };
+                    mob.SteveInventory[i] = new InventorySlot { ItemId = Remap(mob.SteveInventory[i].ItemId), Count = mob.SteveInventory[i].Count, Damage = mob.SteveInventory[i].Damage };
                 mob.SteveMaterialItemId = Remap(mob.SteveMaterialItemId);
                 mob.StevePlanMaterialItemId = Remap(mob.StevePlanMaterialItemId);
             }
@@ -671,14 +731,14 @@ namespace Cubuild
             static int Shift(int id, int baseId, int amount) => id >= baseId ? id + amount : id;
             for (int i = 0; i < save.Hotbar.Length; i++) save.Hotbar[i] = Shift(save.Hotbar[i], firstShiftedId, added);
             for (int i = 0; i < save.Bag.Length; i++)
-                save.Bag[i] = new InventorySlot { ItemId = Shift(save.Bag[i].ItemId, firstShiftedId, added), Count = save.Bag[i].Count };
+                save.Bag[i] = new InventorySlot { ItemId = Shift(save.Bag[i].ItemId, firstShiftedId, added), Count = save.Bag[i].Count, Damage = save.Bag[i].Damage };
             if (save.HasHeldStack) save.HeldItemId = Shift(save.HeldItemId, firstShiftedId, added);
             foreach (var mob in save.Mobs)
             {
                 for (int i = 0; i < mob.CargoSlots.Length; i++)
-                    mob.CargoSlots[i] = new InventorySlot { ItemId = Shift(mob.CargoSlots[i].ItemId, firstShiftedId, added), Count = mob.CargoSlots[i].Count };
+                    mob.CargoSlots[i] = new InventorySlot { ItemId = Shift(mob.CargoSlots[i].ItemId, firstShiftedId, added), Count = mob.CargoSlots[i].Count, Damage = mob.CargoSlots[i].Damage };
                 for (int i = 0; i < mob.SteveInventory.Length; i++)
-                    mob.SteveInventory[i] = new InventorySlot { ItemId = Shift(mob.SteveInventory[i].ItemId, firstShiftedId, added), Count = mob.SteveInventory[i].Count };
+                    mob.SteveInventory[i] = new InventorySlot { ItemId = Shift(mob.SteveInventory[i].ItemId, firstShiftedId, added), Count = mob.SteveInventory[i].Count, Damage = mob.SteveInventory[i].Damage };
                 mob.SteveMaterialItemId = Shift(mob.SteveMaterialItemId, firstShiftedId, added);
                 mob.StevePlanMaterialItemId = Shift(mob.StevePlanMaterialItemId, firstShiftedId, added);
             }
