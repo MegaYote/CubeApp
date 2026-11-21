@@ -24,6 +24,7 @@ namespace Cubuild
         private readonly GravitySimulation _gravity;
         private readonly GrassSpreadSimulation _grass;
         private readonly SaplingGrowthSimulation _sapling;
+        private readonly BluestoneBatterySimulation _bluestoneBattery;
         private readonly Dictionary<ChunkCoordinates, Dictionary<(int x, int y, int z), int>> _pending = new();
         // Min-heap of (dueTick, cell) so TickOnce pops only entries that are actually due instead
         // of scanning the whole _pending tree every tick (FPS roadmap #5). The bucket dict keeps
@@ -34,7 +35,8 @@ namespace Cubuild
         private double _accumulator;
         public int CurrentTick => _tick;
 
-        public BlockTickScheduler(ChunkManager manager, MeshScheduler meshScheduler)
+        public BlockTickScheduler(ChunkManager manager, MeshScheduler meshScheduler,
+            Func<bool>? isAuthoritative = null, Action<int, int, int, int, int>? blockEdited = null)
         {
             _manager = manager ?? throw new ArgumentNullException(nameof(manager));
             _meshScheduler = meshScheduler ?? throw new ArgumentNullException(nameof(meshScheduler));
@@ -44,6 +46,8 @@ namespace Cubuild
             _gravity = new GravitySimulation(manager, this, meshScheduler);
             _grass = new GrassSpreadSimulation(manager, this);
             _sapling = new SaplingGrowthSimulation(manager, this);
+            _bluestoneBattery = new BluestoneBatterySimulation(manager, this,
+                isAuthoritative ?? (() => true), blockEdited);
         }
 
         public FluidSimulation Fluid => _fluid;
@@ -52,6 +56,7 @@ namespace Cubuild
         public GravitySimulation Gravity => _gravity;
         public GrassSpreadSimulation Grass => _grass;
         public SaplingGrowthSimulation Sapling => _sapling;
+        public BluestoneBatterySimulation BluestoneBattery => _bluestoneBattery;
 
         /// <summary>True when a falling block currently occupies the cell (placement should wait).</summary>
         public bool IsCellOccupiedByFalling(int x, int y, int z) => _gravity.IsCellOccupiedByFalling(x, y, z);
@@ -82,10 +87,40 @@ namespace Cubuild
             _queue.Enqueue((due, x, y, z), due);
         }
 
+        /// <summary>Replace any pending timer for a cell. Used by effects whose timer restarts
+        /// after reactivation, such as a recharged shimmerrock battery.</summary>
+        public void Reschedule(int x, int y, int z, int delayTicks)
+        {
+            if (delayTicks <= 0) return;
+            var key = ChunkManager.GetChunkKeyForWorldPosition(x, y, z);
+            if (!_pending.TryGetValue(key, out var bucket))
+            {
+                bucket = new Dictionary<(int, int, int), int>();
+                _pending[key] = bucket;
+            }
+
+            int due = _tick + delayTicks;
+            bucket[(x, y, z)] = due;
+            _queue.Enqueue((due, x, y, z), due);
+        }
+
+        /// <summary>Cancel a cell's pending tick. Any stale heap node is ignored when it reaches
+        /// the front of the queue.</summary>
+        public void Cancel(int x, int y, int z)
+        {
+            var key = ChunkManager.GetChunkKeyForWorldPosition(x, y, z);
+            if (_pending.TryGetValue(key, out var bucket))
+            {
+                bucket.Remove((x, y, z));
+                if (bucket.Count == 0) _pending.Remove(key);
+            }
+        }
+
         /// <summary>Wake nearby water + gravity + grass + saplings + lava after any world change (block placed/removed).</summary>
         public void OnBlockChanged(int x, int y, int z)
         {
             NotifyBlockChanged(x, y, z);
+            _bluestoneBattery.OnBlockChanged(x, y, z);
             // Water/lava contact is settled here too, so placing one fluid against the other reacts
             // on the spot rather than on the next scheduled tick.
             _interaction.Resolve(x, y, z);
@@ -179,7 +214,10 @@ namespace Cubuild
                 _queue.Dequeue();
 
                 var key = ChunkManager.GetChunkKeyForWorldPosition(item.x, item.y, item.z);
-                if (!_pending.TryGetValue(key, out var bucket) || !bucket.Remove((item.x, item.y, item.z)))
+                if (!_pending.TryGetValue(key, out var bucket)
+                    || !bucket.TryGetValue((item.x, item.y, item.z), out int scheduledDue)
+                    || scheduledDue != item.due
+                    || !bucket.Remove((item.x, item.y, item.z)))
                 {
                     continue; // superseded by a later re-schedule; nothing to tick
                 }
@@ -194,6 +232,7 @@ namespace Cubuild
                 _lava.TickBlock(item.x, item.y, item.z);
                 _grass.TickBlock(item.x, item.y, item.z);
                 _sapling.TickBlock(item.x, item.y, item.z);
+                _bluestoneBattery.TickBlock(item.x, item.y, item.z);
                 processed++;
 
                 // Drop the bucket once empty so _pending never grows with dead chunks.

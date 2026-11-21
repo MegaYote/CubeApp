@@ -664,7 +664,7 @@ namespace Cubuild
                 // completion. Invalidating before the writes let a worker accept a pre-edit mesh.
                 chunk.InvalidateLightGrid();
             }
-            MarkDirty(chunkX, chunkZ, localX, localY, localZ, layer, sectionY, blockId, oldId);
+            MarkDirty(chunkX, chunkZ, localX, localY, localZ, layer, sectionY, blockId, oldId, finalMeta, oldMeta);
             if (IsNavigationRelevantBlockChange(oldId, oldMeta, blockId, finalMeta))
                 BlockChanged?.Invoke(worldX, worldY, worldZ);
             return true;
@@ -707,7 +707,7 @@ namespace Cubuild
                 chunk.RecordTrackedMutation(index, (byte)oldId, oldMeta, (byte)blockId, finalMeta);
                 chunk.InvalidateLightGrid();
             }
-            MarkDirty(chunkX, chunkZ, localX, localY, localZ, layer, sectionY, blockId, oldId);
+            MarkDirty(chunkX, chunkZ, localX, localY, localZ, layer, sectionY, blockId, oldId, finalMeta, oldMeta);
             if (IsNavigationRelevantBlockChange(oldId, oldMeta, blockId, finalMeta))
                 BlockChanged?.Invoke(worldX, worldY, worldZ);
             return true;
@@ -783,7 +783,13 @@ namespace Cubuild
             return true;
         }
 
-        private void MarkDirty(int chunkX, int chunkZ, int localX, int localY, int localZ, int layer, int sectionY, int blockId = 0, int oldId = 0)
+        private static readonly int ShimmerrockId = BlockRegistry.GetId("shimmerrock");
+
+        private static bool EmitsLight(int blockId, byte meta)
+            => blockId == ShimmerrockId ? meta > 0 : BlockRegistry.LightEmissionOf(blockId) > 0;
+
+        private void MarkDirty(int chunkX, int chunkZ, int localX, int localY, int localZ, int layer, int sectionY,
+            int blockId = 0, int oldId = 0, byte blockMeta = 0, byte oldMeta = 0)
         {
             if (!loadedChunks.TryGetValue(new ChunkCoordinates(layer, chunkX, chunkZ, sectionY), out var chunk))
             {
@@ -821,7 +827,7 @@ namespace Cubuild
             // Light-emitting blocks (torches, glowstone) spread light across the entire 3×3
             // lighting region, not just border faces. Always wake neighbours so their LightGrids
             // get re-baked with the new emission.
-            bool isEmitter = BlockRegistry.LightEmissionOf(blockId) > 0 || BlockRegistry.LightEmissionOf(oldId) > 0;
+            bool isEmitter = EmitsLight(blockId, blockMeta) || EmitsLight(oldId, oldMeta);
             if (isEmitter && layer == SkyLayer)
                 MarkVerticalNeighborDirty(layer, chunkX, chunkZ, sectionY);
 

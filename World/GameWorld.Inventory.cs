@@ -869,7 +869,8 @@ namespace Cubuild
             // Hanging rails: when a chunk streams in with rails in it, seed them for a sag solve
             // (they come back hanging where they were left). Scanning is deferred to the sim thread.
             Chunks.ChunkLoaded = OnChunkLoadedForRailSag;
-            BlockTicks = new BlockTickScheduler(Chunks, Mesher);
+            BlockTicks = new BlockTickScheduler(Chunks, Mesher, () => IsAuthoritative,
+                (x, y, z, id, meta) => BlockEdited?.Invoke(x, y, z, id, meta));
             _chunkGenWorker = new ChunkGenWorker(Chunks, () => ChunkGenerated?.Invoke(), Math.Max(1, chunkGenWorkers));
             // Internal memory layers: learn activity and important blocks from the edit stream.
             // Nothing gameplay-facing reads these yet.
@@ -891,7 +892,8 @@ namespace Cubuild
             Mesher = new MeshScheduler(Chunks, _meshQueue);
             Chunks.ChunkDirty = Mesher.MarkDirtyChunk;
             Chunks.ChunkLoaded = OnChunkLoadedForRailSag;
-            BlockTicks = new BlockTickScheduler(Chunks, Mesher);
+            BlockTicks = new BlockTickScheduler(Chunks, Mesher, () => IsAuthoritative,
+                (x, y, z, id, meta) => BlockEdited?.Invoke(x, y, z, id, meta));
         }
 
         // ---- remote player management (host-side) ----

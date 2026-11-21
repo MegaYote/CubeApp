@@ -239,7 +239,12 @@ namespace Cubuild
                             if (o != 0 && y > hm) hm = y;
                             // Record block light emission (torches, glowstone, ...). Seeded into
                             // the queue AFTER the sky pass so the sky flood can't consume them.
-                            int em = BlockRegistry.LightEmissionOf(id);
+                            // Shimmerrock stores its battery charge in the existing chunk meta
+                            // byte. Its emitted level is therefore dynamic while all catalogued
+                            // fixed emitters retain their data-driven value.
+                            int em = id == _idShimmerrock
+                                ? Math.Clamp((int)rawMeta[src + localY], 0, MaxLight)
+                                : BlockRegistry.LightEmissionOf(id);
                             if (em > 0) block[dst + y] = (byte)Math.Min(MaxLight, em);
                         }
                         int hmIndex = lxR * dimZ + lzR;
@@ -283,6 +288,7 @@ namespace Cubuild
         /// treated as 1 (so light loses one level per air cell).</summary>
         private static readonly int _idWater = BlockRegistry.GetId("water");
         private static readonly int _idLeaves = BlockRegistry.GetId("leaves");
+        private static readonly int _idShimmerrock = BlockRegistry.GetId("shimmerrock");
 
         private static byte LightOpacity(int id)
         {

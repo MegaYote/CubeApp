@@ -189,6 +189,12 @@ namespace Cubuild
                 {
                     _flintWorkbenchTapConsumed = true;
                 }
+                else if (World.TryUseBluestoneBattery(World.PlayerPosition, World.GetCameraForward(),
+                    out string batteryFeedback, out bool batteryCharged))
+                {
+                    SetStatusToast(batteryFeedback);
+                    if (batteryCharged) TriggerHandSwing();
+                }
                 // Ore carts are containers, not mountable carts or placeable blocks.
                 else if (World.TryPickOreCart(World.PlayerPosition, World.GetCameraForward(), out var oreCart)
                     && oreCart != null)
