@@ -102,7 +102,24 @@
     { "input": ["charcoal", "", "stick", ""], "output": "torch", "count": 4 },
 
     // 6 planks in a 2x3 column -> 3 doors
-    { "input": ["planks", "planks", "", "planks", "planks", "", "planks", "planks", ""], "output": "oak_door_bottom", "count": 3 }
+    { "input": ["planks", "planks", "", "planks", "planks", "", "planks", "planks", ""], "output": "oak_door_bottom", "count": 3 },
+    // ---- transport / explosives: existing content that had no survival recipe ----
+    // 6 iron + 1 stick -> 16 rails
+    { "input": ["iron", "iron", "iron", "iron", "stick", "iron", "iron", "iron", "iron"], "output": "rail", "count": 16 },
+    // 5 iron in a U -> 1 minecart
+    { "input": ["iron", "", "iron", "iron", "iron", "iron", "", "", ""], "output": "cart", "count": 1 },
+    // minecart + 4 iron -> ore cart (cargo variant)
+    { "input": ["", "iron", "", "iron", "cart", "iron", "", "iron", ""], "output": "orecart", "count": 1 },
+    // 8 iron + 1 copper -> locomotive
+    { "input": ["iron", "iron", "iron", "iron", "copper", "iron", "iron", "iron", "iron"], "output": "locomotive", "count": 1 },
+    // 4 iron + 1 copper -> linkage coupler
+    { "input": ["", "iron", "", "iron", "copper", "iron", "", "iron", ""], "output": "linkage", "count": 1 },
+    // 5 planks -> boat
+    { "input": ["planks", "", "planks", "planks", "planks", "planks", "", "", ""], "output": "boat", "count": 1 },
+    // 8 coal + 1 sand -> bomb (coal sink, keeps blasting expensive)
+    { "input": ["coal", "coal", "coal", "coal", "sand", "coal", "coal", "coal", "coal"], "output": "bomb", "count": 1 },
+    // 5 iron + 3 sticks -> spikes
+    { "input": ["iron", "", "iron", "iron", "iron", "iron", "stick", "stick", "stick"], "output": "spikes", "count": 1 }
   ],
 
   // ============================================================================
@@ -118,6 +135,13 @@
     { "input": "cobblestone", "output": "stone",    "time": 10 },
     { "input": "sand",        "output": "glass",    "time": 10 },
     { "input": "log",         "output": "charcoal", "time": 10 },
-    { "input": "redclay",     "output": "bricks",   "time": 10 }
+    { "input": "redclay",     "output": "bricks",   "time": 10 },
+    // Raw ore chunks are what ores actually drop; smelting the BLOCK was a dead path.
+    { "input": "raw_coal",     "output": "coal",      "time": 10 },
+    { "input": "raw_iron",     "output": "iron",      "time": 10 },
+    { "input": "raw_gold",     "output": "gold",      "time": 10 },
+    { "input": "raw_copper",   "output": "copper",    "time": 10 },
+    { "input": "raw_bluestone","output": "bluestone", "time": 10 },
+    { "input": "raw_diamond",  "output": "diamond",   "time": 10 }
   ]
 }

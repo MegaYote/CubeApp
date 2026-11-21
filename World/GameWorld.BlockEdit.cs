@@ -104,10 +104,12 @@ namespace Cubuild
             else if (dropId == _idStone && SelectedBlock <= 0) dropId = _regenRandom.Next(10) == 0 ? _idGravel : 0;
             if (BlockRegistry.MaterialOf(removedBlockId) == "rock")
             {
-                // Rock always needs a pickaxe for its intended drop. Tool tier is deliberately
-                // irrelevant: it affects mining speed only. A wrong family (including hand)
-                // follows this block's explicit fallback instead.
-                if (!string.Equals(ItemRegistry.ToolTypeOf(SelectedBlock), "pickaxe", StringComparison.OrdinalIgnoreCase))
+                // Rock always needs a pickaxe for its intended drop. A wrong family
+                // (including hand) follows this block's explicit fallback instead.
+                bool holdingPickaxe = string.Equals(
+                    ItemRegistry.ToolTypeOf(SelectedBlock), "pickaxe", StringComparison.OrdinalIgnoreCase);
+
+                if (!holdingPickaxe)
                 {
                     string wrongToolDrop = BlockRegistry.WrongToolDropOf(removedBlockId);
                     dropId = wrongToolDrop == "self" ? removedBlockId : 0;
@@ -115,6 +117,19 @@ namespace Cubuild
                     // The wrong-tool path yields the BLOCK itself, never the configured item,
                     // so the variable drop count below must not apply to it.
                     dropsConfiguredItem = false;
+                }
+                else
+                {
+                    // Tool tier DOES gate the drop now. Under-tier picks still break the
+                    // block but harvest nothing, so flint can't skip straight to iron or
+                    // diamond. Mining speed remains independent of this check.
+                    int requiredLevel = BlockRegistry.HarvestLevelOf(removedBlockId);
+                    if (requiredLevel > 0 && ItemRegistry.ToolLevelOf(SelectedBlock) < requiredLevel)
+                    {
+                        dropId = 0;
+                        dropCount = 1;
+                        dropsConfiguredItem = false;
+                    }
                 }
             }
             else if (!BlockRegistry.HasMaterialOf(removedBlockId)
@@ -334,14 +349,17 @@ namespace Cubuild
 
         // The leaf drop table. First roll is always the 1-in-10 sapling. Then, on the
         // otherwise-nothing outcome: sap drops 1-in-20 by hand, 1-in-10 with flint in hand,
-        // or 1-in-12 when the leaf decays naturally; and with flint there's still the extra
-        // 1-in-10 stick. One item per leaf, rolls in priority order (sapling > sap > stick).
+        // or 1-in-12 when the leaf decays naturally; with flint there's still the extra
+        // 1-in-10 stick, and any leaf can yield a persimmon 1-in-14. One item per leaf,
+        // rolls in priority order (sapling > sap > stick > persimmon).
         private int RollLeafDrop(bool flintBonus, bool naturalDecay)
         {
             if (_regenRandom.Next(10) == 0) return _idSapling;
             int sapChance = naturalDecay ? 12 : (flintBonus && SelectedBlock == _idFlint ? 10 : 20);
             if (_regenRandom.Next(sapChance) == 0) return _idSap;
             if (flintBonus && SelectedBlock == _idFlint && _regenRandom.Next(10) == 0) return _idStick;
+            int persimmon = ItemRegistry.GetId("persimmon");
+            if (persimmon > 0 && _regenRandom.Next(14) == 0) return persimmon;
             return 0;
         }
 
