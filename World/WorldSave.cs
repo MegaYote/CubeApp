@@ -29,6 +29,13 @@ namespace Cubuild
         public bool Brute;
         /// <summary>Successful melee hits received by a vehicle before this save.</summary>
         public int VehicleMeleeHitCount;
+        /// <summary>v26 trailing extension: saved rail-vehicle motion. Non-vehicles leave this false.</summary>
+        public bool HasVehicleState;
+        public float VehicleSpeed;
+        public double VehicleVelocityX, VehicleVelocityY, VehicleVelocityZ;
+        public int VehicleFacing = -1;
+        /// <summary>Stable indices into WorldSave.Mobs; -1 means no coupling.</summary>
+        public int VehicleLeaderIndex = -1, VehicleFollowerIndex = -1;
         /// <summary>v10: ore-cart-only cargo payload; other mob types leave this empty.</summary>
         public InventorySlot[] CargoSlots = new InventorySlot[OreCartEntity.CargoSlotCount];
         /// <summary>v16: Steve-only personal materials and resumable shelter plan.</summary>
@@ -117,7 +124,7 @@ namespace Cubuild
     public sealed class WorldSave
     {
         public const string Magic = "CUBW";
-        public const int Version = 25;
+        public const int Version = 26;
         /// <summary>Binary version read from disk; new/in-memory saves use the current version.</summary>
         public int FileVersion = Version;
         /// <summary>v24 custom-content manifest version (v21-v23 used 1, 2, or 3).</summary>
@@ -490,6 +497,26 @@ namespace Cubuild
                     w.Write(d.SpinAxisZ);
                     w.Write(d.SpinSpeed);
                     w.Write(d.FlyTime);
+                }
+                // v26: rail vehicle motion and couplings, appended so all prior layouts remain
+                // byte-for-byte readable. Mob-list indices are stable for this snapshot and avoid
+                // relying on runtime object IDs or floating-point position matching.
+                int vehicleCount = 0;
+                for (int i = 0; i < Mobs.Count; i++)
+                    if (Mobs[i].HasVehicleState && IsRailVehicleType(Mobs[i].Type)) vehicleCount++;
+                w.Write(vehicleCount);
+                for (int i = 0; i < Mobs.Count; i++)
+                {
+                    var mob = Mobs[i];
+                    if (!mob.HasVehicleState || !IsRailVehicleType(mob.Type)) continue;
+                    w.Write(i);
+                    w.Write(mob.VehicleSpeed);
+                    w.Write(mob.VehicleVelocityX);
+                    w.Write(mob.VehicleVelocityY);
+                    w.Write(mob.VehicleVelocityZ);
+                    w.Write(mob.VehicleFacing);
+                    w.Write(mob.VehicleLeaderIndex);
+                    w.Write(mob.VehicleFollowerIndex);
                 }
                 w.Flush();
             }
@@ -943,6 +970,50 @@ namespace Cubuild
                         save.DroppedItems.Add(drop);
                     }
                 }
+                if (version >= 26)
+                {
+                    int vehicleCount = reader.ReadInt32();
+                    if (vehicleCount < 0 || vehicleCount > save.Mobs.Count)
+                        throw new InvalidDataException("Invalid rail vehicle state count in v26 world save.");
+                    var vehicleRecords = new bool[save.Mobs.Count];
+                    for (int i = 0; i < vehicleCount; i++)
+                    {
+                        int mobIndex = reader.ReadInt32();
+                        if (mobIndex < 0 || mobIndex >= save.Mobs.Count || vehicleRecords[mobIndex]
+                            || !IsRailVehicleType(save.Mobs[mobIndex].Type))
+                            throw new InvalidDataException("Rail vehicle state refers to an invalid or duplicate mob.");
+
+                        var mob = save.Mobs[mobIndex];
+                        mob.VehicleSpeed = reader.ReadSingle();
+                        mob.VehicleVelocityX = reader.ReadDouble();
+                        mob.VehicleVelocityY = reader.ReadDouble();
+                        mob.VehicleVelocityZ = reader.ReadDouble();
+                        mob.VehicleFacing = reader.ReadInt32();
+                        mob.VehicleLeaderIndex = reader.ReadInt32();
+                        mob.VehicleFollowerIndex = reader.ReadInt32();
+                        float maxSpeed = IsLocomotiveType(mob.Type) ? 14f : 7f;
+                        if (!float.IsFinite(mob.VehicleSpeed) || Math.Abs(mob.VehicleSpeed) > maxSpeed
+                            || !double.IsFinite(mob.VehicleVelocityX) || Math.Abs(mob.VehicleVelocityX) > 1000
+                            || !double.IsFinite(mob.VehicleVelocityY) || Math.Abs(mob.VehicleVelocityY) > 1000
+                            || !double.IsFinite(mob.VehicleVelocityZ) || Math.Abs(mob.VehicleVelocityZ) > 1000
+                            || mob.VehicleFacing < -1 || mob.VehicleFacing > 3)
+                            throw new InvalidDataException("Invalid rail vehicle motion in v26 world save.");
+                        ValidateVehicleLinkIndex(mob.VehicleLeaderIndex, mobIndex, save.Mobs);
+                        ValidateVehicleLinkIndex(mob.VehicleFollowerIndex, mobIndex, save.Mobs);
+                        mob.HasVehicleState = true;
+                        vehicleRecords[mobIndex] = true;
+                    }
+                    // A coupling endpoint must itself have a motion record. Otherwise the
+                    // relationship could bind to a default/legacy vehicle with unknown state.
+                    for (int i = 0; i < save.Mobs.Count; i++)
+                    {
+                        var mob = save.Mobs[i];
+                        if (mob.HasVehicleState
+                            && ((mob.VehicleLeaderIndex >= 0 && !vehicleRecords[mob.VehicleLeaderIndex])
+                                || (mob.VehicleFollowerIndex >= 0 && !vehicleRecords[mob.VehicleFollowerIndex])))
+                            throw new InvalidDataException("Rail vehicle coupling refers to a vehicle without saved state.");
+                    }
+                }
                 return save;
             }
             catch (Exception ex)
@@ -955,6 +1026,19 @@ namespace Cubuild
                 catch { }
                 return null;
             }
+        }
+
+        private static bool IsRailVehicleType(string type)
+            => type == "cart" || type == "orecart" || IsLocomotiveType(type);
+
+        private static bool IsLocomotiveType(string type)
+            => type == "locomotivehot" || type == "locomotivecold";
+
+        private static void ValidateVehicleLinkIndex(int index, int selfIndex, IReadOnlyList<SavedMob> mobs)
+        {
+            if (index < -1 || index >= mobs.Count || index == selfIndex
+                || (index >= 0 && !IsRailVehicleType(mobs[index].Type)))
+                throw new InvalidDataException("Rail vehicle coupling refers to an invalid mob index or type.");
         }
 
         private static void MigrateLegacySkyChunks(WorldSave save)

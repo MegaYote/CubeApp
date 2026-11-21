@@ -266,7 +266,15 @@ namespace Cubuild
                 if (a.Type != b.Type || a.X != b.X || a.Y != b.Y || a.Z != b.Z
                     || a.Yaw != b.Yaw || a.Health != b.Health || a.Brute != b.Brute
                     || a.VehicleMeleeHitCount != b.VehicleMeleeHitCount
-                    || a.CargoSlots.Length != b.CargoSlots.Length) return false;
+                    || a.CargoSlots.Length != b.CargoSlots.Length
+                    || a.HasVehicleState != b.HasVehicleState
+                    || a.VehicleSpeed != b.VehicleSpeed
+                    || a.VehicleVelocityX != b.VehicleVelocityX
+                    || a.VehicleVelocityY != b.VehicleVelocityY
+                    || a.VehicleVelocityZ != b.VehicleVelocityZ
+                    || a.VehicleFacing != b.VehicleFacing
+                    || a.VehicleLeaderIndex != b.VehicleLeaderIndex
+                    || a.VehicleFollowerIndex != b.VehicleFollowerIndex) return false;
                 if (a.SteveBlueprintIndex != b.SteveBlueprintIndex
                     || a.SteveAnchorX != b.SteveAnchorX || a.SteveAnchorY != b.SteveAnchorY
                     || a.SteveAnchorZ != b.SteveAnchorZ || a.SteveRotation != b.SteveRotation

@@ -34,6 +34,31 @@ namespace Cubuild
         /// <summary>Signed speed along the cart's current heading, in blocks/second.</summary>
         public float Speed;
 
+        /// <summary>Captures the complete state used to resume rail motion after a world load.</summary>
+        internal void CaptureVehicleState(SavedMob saved)
+        {
+            saved.HasVehicleState = true;
+            saved.VehicleSpeed = Speed;
+            saved.VehicleVelocityX = _velX;
+            saved.VehicleVelocityY = _velY;
+            saved.VehicleVelocityZ = _velZ;
+            saved.VehicleFacing = _facing;
+        }
+
+        /// <summary>Restores validated motion data from a v26 vehicle extension.</summary>
+        internal void RestoreVehicleState(SavedMob saved)
+        {
+            if (!saved.HasVehicleState) return;
+            Speed = Math.Clamp(saved.VehicleSpeed, -MaxSpeed, MaxSpeed);
+            _velX = saved.VehicleVelocityX;
+            _velY = saved.VehicleVelocityY;
+            _velZ = saved.VehicleVelocityZ;
+            _facing = saved.VehicleFacing;
+            _driveFwd = 0f;
+            Occupied = false;
+            _visInit = false;
+        }
+
         /// <summary>
         /// How hard the player can shove it when boarding and holding a direction. Virtual so the
         /// locomotive can run far faster than a hand-pushed minecart (~2x, see LocomotiveEntity).

@@ -6,7 +6,7 @@ namespace Cubuild
 {
     public sealed partial class Program
     {
-        /// <summary>Headless round-trip check for the v25 save payload. Run with
+        /// <summary>Headless round-trip check for the v26 save payload. Run with
         /// <c>--save-selftest</c>; writes save_selftest_result.txt next to the exe.</summary>
         private static void RunSaveSelfTest()
         {
@@ -56,6 +56,29 @@ namespace Cubuild
                     SpinSpeed = 2.0f,
                     FlyTime = 0.25f,
                 });
+                save.Mobs.Add(new SavedMob
+                {
+                    Type = "cart", X = 1, Y = 2, Z = 3, Yaw = 0.5f,
+                    CargoSlots = Array.Empty<InventorySlot>(),
+                    HasVehicleState = true, VehicleSpeed = 4.25f,
+                    VehicleVelocityX = 0.125, VehicleVelocityY = -0.25, VehicleVelocityZ = 0.5,
+                    VehicleFacing = 1, VehicleLeaderIndex = 1,
+                });
+                save.Mobs.Add(new SavedMob
+                {
+                    Type = "locomotivehot", X = 2, Y = 2, Z = 3, Yaw = 0.5f,
+                    CargoSlots = Array.Empty<InventorySlot>(),
+                    HasVehicleState = true, VehicleSpeed = 12.5f,
+                    VehicleVelocityX = -0.75, VehicleVelocityY = 0, VehicleVelocityZ = 0.25,
+                    VehicleFacing = 3, VehicleFollowerIndex = 0,
+                });
+                save.Mobs.Add(new SavedMob
+                {
+                    Type = "orecart", X = 3, Y = 2, Z = 3, Yaw = 0,
+                    HasVehicleState = true, VehicleSpeed = -1.5f,
+                    VehicleVelocityX = 0.01, VehicleVelocityY = -0.5, VehicleVelocityZ = 0.02,
+                    VehicleFacing = 2,
+                });
 
                 string path = Path.Combine(Path.GetTempPath(), "cubuild_save_selftest.cubuild");
                 save.Save(path);
@@ -75,6 +98,22 @@ namespace Cubuild
                 if (loaded.DroppedItems.Count != save.DroppedItems.Count) throw new Exception("drop count");
                 if (loaded.DroppedItems[0].ItemId != save.DroppedItems[0].ItemId) throw new Exception("drop item");
                 if (loaded.DroppedItems[0].Age != save.DroppedItems[0].Age) throw new Exception("drop age");
+                if (loaded.Mobs.Count != 3) throw new Exception("vehicle count");
+                for (int i = 0; i < save.Mobs.Count; i++)
+                {
+                    var expected = save.Mobs[i];
+                    var actual = loaded.Mobs[i];
+                    if (!actual.HasVehicleState || actual.Type != expected.Type
+                        || actual.VehicleSpeed != expected.VehicleSpeed
+                        || actual.VehicleVelocityX != expected.VehicleVelocityX
+                        || actual.VehicleVelocityY != expected.VehicleVelocityY
+                        || actual.VehicleVelocityZ != expected.VehicleVelocityZ
+                        || actual.VehicleFacing != expected.VehicleFacing
+                        || actual.VehicleLeaderIndex != expected.VehicleLeaderIndex
+                        || actual.VehicleFollowerIndex != expected.VehicleFollowerIndex)
+                        throw new Exception("vehicle state " + i);
+                }
+                if (!SaveSnapshotMatches(save, loaded)) throw new Exception("staged snapshot comparison");
 
                 File.WriteAllText(resultPath, "PASS " + WorldSave.Version + "\n" + path);
             }

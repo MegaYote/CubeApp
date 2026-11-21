@@ -1077,11 +1077,24 @@ namespace Cubuild
         public List<SavedMob> SaveMobs()
         {
             var result = new List<SavedMob>();
+            var activeCartIndices = new Dictionary<CartEntity, int>();
             foreach (var mob in _mobs)
             {
                 if (mob is MobEntity { Removed: true }) continue;
                 if (mob is MobEntity { IsDead: true } && (mob is CartEntity or BoatEntity)) continue;
+                if (mob is CartEntity cart) activeCartIndices[cart] = result.Count;
                 result.Add(SnapshotMob(mob));
+            }
+            // Only links whose two endpoints are part of this serialized mob list can be
+            // restored safely. Detached snapshots have no live entity reference and therefore
+            // intentionally serialize as uncoupled vehicles.
+            foreach (var pair in activeCartIndices)
+            {
+                var saved = result[pair.Value];
+                if (pair.Key.Leader != null && activeCartIndices.TryGetValue(pair.Key.Leader, out int leaderIndex))
+                    saved.VehicleLeaderIndex = leaderIndex;
+                if (pair.Key.Follower != null && activeCartIndices.TryGetValue(pair.Key.Follower, out int followerIndex))
+                    saved.VehicleFollowerIndex = followerIndex;
             }
             foreach (var list in _detachedMobs.Values)
             {
@@ -1102,7 +1115,7 @@ namespace Cubuild
             };
             int health = mob is MobEntity me2 ? me2.Health : 10;
             bool brute = mob is GenericMobEntity g2 && g2.IsBrute;
-            return new SavedMob
+            var saved = new SavedMob
             {
                 Type = type, X = mob.Position.X, Y = mob.Position.Y, Z = mob.Position.Z,
                 Yaw = mob.Yaw, Health = health, Brute = brute,
@@ -1143,6 +1156,8 @@ namespace Cubuild
                 SteveHomeRefugeY = mob is SteveMob hmy ? hmy.SteveHomeRefugeY : 0,
                 SteveHomeRefugeZ = mob is SteveMob hmz ? hmz.SteveHomeRefugeZ : 0,
             };
+            if (mob is CartEntity cart) cart.CaptureVehicleState(saved);
+            return saved;
         }
 
         // Restores mobs from a world save.
@@ -1151,10 +1166,46 @@ namespace Cubuild
             _mobs.Clear();
             _detachedMobs.Clear();
             _detachedOrder.Clear();
-            foreach (var m in mobs)
+            var savedMobs = new List<SavedMob>(mobs);
+            var cartsBySavedIndex = new CartEntity?[savedMobs.Count];
+            for (int i = 0; i < savedMobs.Count; i++)
             {
-                SpawnSavedMob(m);
+                int before = _mobs.Count;
+                SpawnSavedMob(savedMobs[i]);
+                if (_mobs.Count > before && _mobs[_mobs.Count - 1] is CartEntity cart)
+                    cartsBySavedIndex[i] = cart;
             }
+
+            // Restore only reciprocal, one-to-one links between instantiated rail vehicles.
+            // Invalid/one-sided links are ignored, and the cycle check keeps malformed snapshots
+            // from making ResolveTrainLinks walk around a closed train forever.
+            for (int i = 0; i < savedMobs.Count; i++)
+            {
+                var saved = savedMobs[i];
+                if (!saved.HasVehicleState || saved.VehicleFollowerIndex < 0
+                    || saved.VehicleFollowerIndex >= savedMobs.Count) continue;
+                int followerIndex = saved.VehicleFollowerIndex;
+                var followerSaved = savedMobs[followerIndex];
+                if (!followerSaved.HasVehicleState || followerSaved.VehicleLeaderIndex != i
+                    || cartsBySavedIndex[i] is not { } leader
+                    || cartsBySavedIndex[followerIndex] is not { } follower
+                    || leader.Follower != null || follower.Leader != null
+                    || WouldCreateTrainCycle(leader, follower)) continue;
+                leader.Follower = follower;
+                follower.Leader = leader;
+            }
+        }
+
+        private static bool WouldCreateTrainCycle(CartEntity leader, CartEntity trailer)
+        {
+            CartEntity? current = leader;
+            int guard = 0;
+            while (current != null && guard++ < 256)
+            {
+                if (ReferenceEquals(current, trailer)) return true;
+                current = current.Leader;
+            }
+            return current != null;
         }
 
         // ---- World-streaming mob persistence ----
@@ -1286,6 +1337,7 @@ namespace Cubuild
             {
                 var cart = new CartEntity(pos, m.Yaw);
                 cart.RestoreState(pos, m.Yaw, m.Health, m.VehicleMeleeHitCount);
+                cart.RestoreVehicleState(m);
                 _mobs.Add(cart);
             }
             else if (m.Type == "orecart")
@@ -1294,6 +1346,7 @@ namespace Cubuild
                 // would fall through to the generic path and be rebuilt as an AI mob.
                 var cart = new OreCartEntity(pos, m.Yaw);
                 cart.RestoreState(pos, m.Yaw, m.Health, m.VehicleMeleeHitCount);
+                cart.RestoreVehicleState(m);
                 cart.RestoreCargo(m.CargoSlots);
                 _mobs.Add(cart);
             }
@@ -1311,6 +1364,7 @@ namespace Cubuild
                 // MobRegistry entry, so the generic fallback would rebuild it as an AI mob.
                 var loco = new LocomotiveEntity(pos, m.Yaw, m.Type);
                 loco.RestoreState(pos, m.Yaw, m.Health, m.VehicleMeleeHitCount);
+                loco.RestoreVehicleState(m);
                 _mobs.Add(loco);
             }
             else
