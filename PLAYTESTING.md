@@ -10,6 +10,7 @@ Windows SmartScreen may warn that the app is unsigned; choose “More info” �
 2. In Survival, mine gravel for flint, make primitive tools, progress through the kiln/forge,
    and check that under-tier picks do not harvest advanced ore.
 3. Try rails, ore carts, boats, stations, and ordinary world edits; verify they survive reloads.
+   Park an ore cart within 4.5 blocks of a forge and test **Load Cart** / **Store Output**.
 4. Open **Custom Blocks** from the title screen, create/place one, save, quit, and reload it.
 5. Optional: send a `.cubuild` save to another install and confirm its embedded custom blocks load.
 
