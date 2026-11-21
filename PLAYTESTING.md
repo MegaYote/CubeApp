@@ -49,7 +49,7 @@ in active development; tool durability now works, while hunger and mob drops rem
 - Runtime logs: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\logs`.
 - Native fallback libraries: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\native`.
 
-World saves use the v28 format. Older saves are upgraded when saved by this build. Loading a world
+World saves use the v29 format. Older saves are upgraded when saved by this build. Loading a world
 automatically imports any custom blocks embedded in that save that are not installed yet. Share a
 world by sending its `.cubuild` file; the custom block definitions travel inside it.
 
@@ -70,7 +70,9 @@ Please include:
 - Hunger and mob loot are not implemented yet; food still restores health only.
 - Each kiln/forge keeps its own input, fuel, output, and processing state; processing continues while its chunk is loaded.
 - The Howler uses a temporary zombie appearance and has no dedicated scream audio yet.
+- Howler spawn targeting/cooldowns are being tuned; report unexpectedly frequent spawns.
 - The bluestone/shimmerrock charge loop is experimental and still needs hands-on balance testing.
+- Falling blocks now persist in flight through saves; verify with a sand/gravel fall near a chunk edge.
 - Chat and commands are unavailable.
 - Custom blocks cannot be deleted or reordered yet.
 - Custom blocks are full cubes with six textures; no slabs, stairs, fluids, or custom shapes.
