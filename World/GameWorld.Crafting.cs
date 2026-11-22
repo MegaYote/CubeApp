@@ -22,6 +22,9 @@ namespace Cubuild
         /// <summary>Live result of the current grid (null = no recipe matches).</summary>
         public (int ItemId, int Count)? CraftingResult { get; private set; }
 
+        /// <summary>Most recent rejected crafting action, displayed beside the workbench grid.</summary>
+        public string CraftingStatus { get; private set; } = "";
+
         /// <summary>True when the grid is a full 3x3 (a table is open).</summary>
         public bool CraftingIs3x3 => CraftingSize == 3;
 
@@ -32,6 +35,7 @@ namespace Cubuild
         /// </summary>
         public void SetCraftingSize(int size)
         {
+            CraftingStatus = "";
             if (size != 2 && size != 3) size = 2;
             if (size == CraftingSize) return;
             if (size < CraftingSize)
@@ -77,6 +81,7 @@ namespace Cubuild
         /// <summary>Dumps every grid stack back into the bag - called when the menu closes.</summary>
         public void RefundCraftingGrid()
         {
+            CraftingStatus = "";
             for (int i = 0; i < 9; i++)
             {
                 var g = CraftingGrid[i];
@@ -183,9 +188,13 @@ namespace Cubuild
         {
             // The compact recipe grid stores item/count pairs only; leave a durable instance on
             // the cursor instead of losing its per-instance damage in that lossy representation.
-            if (HeldDurability > 0) return;
-            if (slot < 0 || slot >= 9) return;
-            if (!SlotInBox(slot, CraftingSize)) return;
+            if (HeldDurability > 0)
+            {
+                CraftingStatus = "Tools cannot be placed in the crafting grid.";
+                return;
+            }
+            if (slot < 0 || slot >= 9 || !SlotInBox(slot, CraftingSize)) return;
+            CraftingStatus = "";
             var held = HeldStack;
             var gridItem = CraftingGrid[slot].ItemId;
             var gridCount = CraftingGrid[slot].Count;
@@ -238,11 +247,12 @@ namespace Cubuild
                         HeldStack = nc > 0 ? (heldId, nc) : null;
                     }
                 }
-                else if (gridItem != 0 && gridCount > 1)
+                else if (gridItem != 0)
                 {
                     int half = (gridCount + 1) / 2;
                     HeldStack = (gridItem, half);
-                    CraftingGrid[slot] = (gridItem, gridCount - half);
+                    int remaining = gridCount - half;
+                    CraftingGrid[slot] = remaining > 0 ? (gridItem, remaining) : (0, 0);
                 }
             }
             UpdateCraftingResult();
@@ -254,8 +264,16 @@ namespace Cubuild
         /// </summary>
         public bool TryCraft()
         {
-            if (HeldDurability > 0) return false;
-            if (!CraftingResult.HasValue) return false;
+            if (HeldDurability > 0)
+            {
+                CraftingStatus = "Put the tool away before collecting a recipe.";
+                return false;
+            }
+            if (!CraftingResult.HasValue)
+            {
+                CraftingStatus = "No matching recipe.";
+                return false;
+            }
             int outId = CraftingResult.Value.ItemId;
             int outCount = CraftingResult.Value.Count;
 
@@ -263,7 +281,11 @@ namespace Cubuild
             bool canHold = !held.HasValue
                 || (held.Value.ItemId == outId
                     && held.Value.Count + outCount <= Math.Min(MaxStackSize, ItemRegistry.StackSizeOf(outId)));
-            if (!canHold) return false;
+            if (!canHold)
+            {
+                CraftingStatus = "The cursor stack cannot hold this result.";
+                return false;
+            }
 
             // Consume one of each used grid slot (a matched recipe needs exactly 1 per
             // non-empty slot), leaving the rest of the stack untouched.
@@ -279,6 +301,7 @@ namespace Cubuild
             HeldStack = held.HasValue
                 ? (outId, held.Value.Count + outCount)
                 : (outId, outCount);
+            CraftingStatus = "";
             UpdateCraftingResult();
             return true;
         }

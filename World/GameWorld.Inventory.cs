@@ -696,11 +696,11 @@ namespace Cubuild
                         if (nc <= 0) HeldDurability = 0;
                     }
                 }
-                else if (!clicked.IsEmpty && clicked.Count > 1)
+                else if (!clicked.IsEmpty)
                 {
                     int half = (clicked.Count + 1) / 2;
                     HeldStack = (clicked.ItemId, half);
-                    HeldDurability = 0; // durable tools have stack size one and cannot be split
+                    HeldDurability = clicked.Damage;
                     clicked.Count -= half;
                     SetSlot(slot, clicked);
                 }

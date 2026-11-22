@@ -329,7 +329,7 @@ namespace Cubuild
                             if (World == null) continue;
                             if (click.Kind == 7)
                             {
-                                _openOreCart?.CursorClickSlot(click.Target, click.Button == 1, World);
+                                World.OreCartCursorClickSlot(_openOreCart, click.Target, click.Button == 1);
                                 continue;
                             }
                             // Crafting grid/result clicks work in both modes (the survival

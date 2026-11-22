@@ -289,14 +289,19 @@ namespace Cubuild
         /// <paramref name="slot"/>: 0 = input, 1 = fuel, 2 = output (collect only).</summary>
         public void SmeltClickSlot(int slot, bool rightClick)
         {
-            // Smelt slots store item/count pairs only, so don't move a worn instance into them.
-            if (HeldDurability > 0) return;
             if (slot == 2)
             {
                 CollectSmeltOutput(rightClick);
                 return;
             }
             if (slot != 0 && slot != 1) return;
+
+            // Smelt slots store item/count pairs only, so don't move a worn instance into them.
+            if (HeldDurability > 0)
+            {
+                SmeltStatus = "Tools cannot be placed in a kiln or forge.";
+                return;
+            }
 
             var held = HeldStack;
             bool isInput = slot == 0;
@@ -338,6 +343,7 @@ namespace Cubuild
                             int left = heldCount - add;
                             HeldStack = left > 0 ? (heldId, left) : null;
                         }
+                        else SmeltStatus = "That station slot is full.";
                     }
                     else
                     {
@@ -368,6 +374,7 @@ namespace Cubuild
                             int left = held.Value.Count - 1;
                             HeldStack = left > 0 ? (heldId, left) : null;
                         }
+                        else SmeltStatus = "That station slot is full.";
                     }
                     else if (current is not { ItemId: > 0 })
                     {
@@ -375,7 +382,8 @@ namespace Cubuild
                         int left = held.Value.Count - 1;
                         HeldStack = left > 0 ? (heldId, left) : null;
                     }
-                    // A different item already in the slot: leave both alone.
+                    // A different item already in the slot: leave both alone and explain why.
+                    else SmeltStatus = "That slot contains a different item.";
                 }
                 else if (current is { ItemId: > 0 } c3)
                 {
@@ -389,12 +397,24 @@ namespace Cubuild
 
         private void CollectSmeltOutput(bool all)
         {
-            if (SmeltOutput is not { } o) return;
+            if (SmeltOutput is not { } o)
+            {
+                SmeltStatus = "There is no finished output to collect.";
+                return;
+            }
             var held = HeldStack;
             int cap = ItemRegistry.StackSizeOf(o.ItemId);
-            if (held.HasValue && held.Value.ItemId != o.ItemId) return;
+            if (held.HasValue && held.Value.ItemId != o.ItemId)
+            {
+                SmeltStatus = "The cursor must be empty or hold the same item.";
+                return;
+            }
             int room = cap - (held?.Count ?? 0);
-            if (room <= 0) return;
+            if (room <= 0)
+            {
+                SmeltStatus = "The cursor stack is full.";
+                return;
+            }
             int take = all ? Math.Min(o.Count, room) : Math.Min(1, room);
             if (take <= 0) return;
             HeldStack = (o.ItemId, (held?.Count ?? 0) + take);

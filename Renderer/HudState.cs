@@ -117,6 +117,8 @@ namespace Cubuild.Renderer
     public int CraftingTableId;
         /// <summary>Live crafting result for the current grid (null = no recipe).</summary>
         public (int ItemId, int Count)? CraftingResult;
+        /// <summary>Why the last crafting action was refused, or empty.</summary>
+        public string CraftingStatus;
         /// <summary>True for a world using the Classic Minecraft-faithful data pack.</summary>
         public bool IsMinecraftMode;
         /// <summary>New world progression where crafting is available only at physical workbenches.</summary>
@@ -259,6 +261,7 @@ namespace Cubuild.Renderer
             CraftingSlots = Array.Empty<(int ItemId, int Count)>(),
     CraftingGridSize = 2,
             CraftingResult = null,
+            CraftingStatus = string.Empty,
             IsMinecraftMode = false,
             FrontierProgression = false,
             SaplingGrowthText = string.Empty,

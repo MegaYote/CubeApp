@@ -65,6 +65,35 @@ namespace Cubuild
                     menu.Screen = menu.SettingsReturnTo;
                     menu.SettingsOpen = false;
                 }
+                else if (menu.Screen == GameScreen.WorldSelect && menu.RenameWorldIndex >= 0)
+                {
+                    // Close the rename modal before leaving the world list.
+                    menu.RenameWorldIndex = -1;
+                }
+                else if (menu.Screen == GameScreen.WorldSelect)
+                {
+                    menu.Screen = GameScreen.Title;
+                }
+                else if (menu.Screen == GameScreen.CreateWorld)
+                {
+                    menu.Screen = GameScreen.WorldSelect;
+                }
+                else if (menu.Screen == GameScreen.Multiplayer)
+                {
+                    menu.Screen = GameScreen.Title;
+                }
+                else if (menu.Screen == GameScreen.CustomBlockEditor)
+                {
+                    menu.CustomBlockError = "";
+                    menu.CustomBlockEditIndex = -1;
+                    menu.Screen = GameScreen.CustomBlocks;
+                }
+                else if (menu.Screen == GameScreen.CustomBlocks)
+                {
+                    menu.CustomBlockError = "";
+                    menu.CustomBlockNotice = "";
+                    menu.Screen = GameScreen.Title;
+                }
                 else if (screen == GameScreen.Paused)
                 {
                     ResumeToPlaying();
@@ -111,6 +140,12 @@ namespace Cubuild
                         else
                         {
                             World?.ReturnHeldStackToInventory();
+                            // The legacy Survival E-menu includes a 2x2 crafting grid even
+                            // though it is represented by inventoryOpen rather than craftingOpen.
+                            // Drain it on close just like a workbench so no ingredients remain
+                            // stranded in a hidden grid.
+                            if (World != null && World.Mode == GameMode.Survival && !World.FrontierProgression)
+                                World.RefundCraftingGrid();
                             EnableMouseLook();
                         }
                     }

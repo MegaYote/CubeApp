@@ -25,6 +25,25 @@ namespace Cubuild
             return true;
         }
 
+        /// <summary>Inventory-style cargo click. A right-click on a one-item cargo stack takes
+        /// that item just like a right-click on any other single-item slot.</summary>
+        public void OreCartCursorClickSlot(OreCartEntity? cart, int slot, bool rightClick)
+        {
+            if (cart == null || (uint)slot >= OreCartEntity.CargoSlotCount) return;
+            if (rightClick && !HeldStack.HasValue)
+            {
+                var cargo = cart.CargoSlots[slot];
+                if (cargo.ItemId > 0 && cargo.Count == 1 && cargo.Damage == 0
+                    && cart.TakeCargo(slot, cargo.ItemId, 1) == 1)
+                {
+                    HeldStack = (cargo.ItemId, 1);
+                    HeldDurability = 0;
+                    return;
+                }
+            }
+            cart.CursorClickSlot(slot, rightClick, this);
+        }
+
         /// <summary>
         /// Right-click while holding an ore cart sets it down on the rail under the crosshair
         /// (or on the block face you're pointing at, if it's a rail). Returns true when the

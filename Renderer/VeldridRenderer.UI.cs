@@ -18,6 +18,35 @@ namespace Cubuild.Renderer
             "Ores", "Slabs & Stairs", "Doors", "Decorations", "Torches", "Utility",
         };
 
+        private static void PushUiTheme()
+        {
+            // A restrained slate/steel palette keeps ImGui controls in the same visual family as
+            // the game's pixel-art panels without replacing those panels or adding gradients.
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.92f, 0.94f, 0.94f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.055f, 0.075f, 0.09f, 0.96f));
+            ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.36f, 0.43f, 0.47f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, new Vector4(0.10f, 0.14f, 0.17f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, new Vector4(0.16f, 0.25f, 0.29f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.FrameBgActive, new Vector4(0.20f, 0.33f, 0.38f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.14f, 0.21f, 0.25f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.22f, 0.34f, 0.39f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.11f, 0.28f, 0.34f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.Header, new Vector4(0.14f, 0.24f, 0.29f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.HeaderHovered, new Vector4(0.22f, 0.36f, 0.42f, 1f));
+            ImGui.PushStyleColor(ImGuiCol.HeaderActive, new Vector4(0.17f, 0.31f, 0.37f, 1f));
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 0f);
+            ImGui.PushStyleVar(ImGuiStyleVar.GrabRounding, 0f);
+            ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 0f);
+            ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, 0f);
+        }
+
+        private static void PopUiTheme()
+        {
+            ImGui.PopStyleVar(5);
+            ImGui.PopStyleColor(12);
+        }
+
         private static int CategoryRank(string cat)
         {
             int i = Array.IndexOf(PaletteCategoryOrder, cat);
@@ -72,30 +101,28 @@ namespace Cubuild.Renderer
             if (survival && _hud.BagSlots == null) return;
 
             bool textured = survival && _inventoryImGuiId != IntPtr.Zero;
-            const float uiScale = UiLayout.Scale;
+            float uiScale = UiLayout.FitScale(displaySize, new Vector2(190f, 120f));
 
             // Saved grid geometry from the textured E-menu branch, used to snap the cursor-held
             // stack to the same pixel grid as the painted slots.
-            Vector2 snapOrigin = Vector2.Zero;
-            float snapStartX = 0f, snapStartY = 0f, snapStepX = 0f, snapStepY = 0f, snapHotbarY = 0f, snapSlotPx = 0f;
-
             float winW, winH;
             if (textured)
             {
                 // The original C++ E-menu: 190x111 background + a small header strip. The window
                 // itself is invisible (NoBackground) so only the panel texture shows, floating
                 // over the paused world instead of a black ImGui box.
-                winW = 190f * uiScale;
-                winH = 111f * uiScale + 27f;
+                var inventorySize = UiLayout.Design(new Vector2(190f, 111f), uiScale);
+                winW = inventorySize.X;
+                winH = inventorySize.Y + 27f;
             }
             else
             {
-                winW = Math.Min(680, displaySize.X - 32);
-                winH = Math.Min(520, displaySize.Y - 64);
+                winW = Math.Max(1f, Math.Min(680, displaySize.X - 32));
+                winH = Math.Max(1f, Math.Min(520, displaySize.Y - 64));
             }
-            var invWinPos = UiLayout.Center(displaySize, new Vector2(winW, winH));
+            var invWinPos = UiLayout.Center(displaySize, new Vector2(winW, winH), 12f);
             float winX = invWinPos.X;
-            float winY = Math.Max(30f, invWinPos.Y); // centered, like the crafting menu
+            float winY = invWinPos.Y;
 
             // Full-screen semi-transparent gray overlay - dims the game world, hotbar, and
             // healthbar behind the inventory, exactly the way Minecraft does.
@@ -116,7 +143,7 @@ namespace Cubuild.Renderer
             fgOverlay.AddRectFilled(new Vector2(0f, winY), new Vector2(winX, winY + winH), dimCol);                   // left
             fgOverlay.AddRectFilled(new Vector2(winX + winW, winY), displaySize, dimCol);                             // right
 
-            ImGui.SetNextWindowPos(new Vector2(winX, winY), ImGuiCond.Always);
+            ImGui.SetNextWindowPos(UiLayout.Snap(new Vector2(winX, winY)), ImGuiCond.Always);
             ImGui.SetNextWindowSize(new Vector2(winW, winH), ImGuiCond.Always);
             ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize
                 | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar;
@@ -146,24 +173,24 @@ namespace Cubuild.Renderer
                 float topY = ImGui.GetCursorPosY();
                 var contentScreen = ImGui.GetCursorScreenPos();
                 var fg = ImGui.GetForegroundDrawList();
-                float bgW = 190f * uiScale, bgH = 111f * uiScale;
+                var inventorySize = UiLayout.Design(new Vector2(190f, 111f), uiScale);
+                float bgW = inventorySize.X, bgH = inventorySize.Y;
                 // contentScreen is the cursor AFTER the header text, so its Y already includes
                 // topY - only the 4px gap is left to add.
                 float imgTop = contentScreen.Y + 4f;
                 uint fgTextCol = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 1f, 1f, 1f));
                 fg.AddImage(_inventoryImGuiId, new Vector2(contentScreen.X, imgTop), new Vector2(contentScreen.X + bgW, imgTop + bgH), Vector2.Zero, Vector2.One);
 
-                float slotPx = 16f * uiScale;
-                float stepX = 18f * uiScale, stepY = 18f * uiScale;
-                float startX = 5f * uiScale, startY = 6f * uiScale;
-                float hotbarY = 88f * uiScale;
+                float slotPx = UiLayout.Design(new Vector2(UiLayout.SlotSize), uiScale).X;
+                float stepX = UiLayout.Design(new Vector2(UiLayout.SlotPitch), uiScale).X;
+                float stepY = stepX;
+                float startX = UiLayout.Design(new Vector2(UiLayout.InventoryStartX, 0f), uiScale).X;
+                float startY = UiLayout.Design(new Vector2(0f, UiLayout.InventoryStartY), uiScale).Y;
+                float hotbarY = UiLayout.Design(new Vector2(0f, UiLayout.InventoryHotbarY), uiScale).Y;
                 float yBase = topY + 4f;
                 // The painted slot cells have a 1px dark border on every side â€” inset the icon
                 // by that border so the block art sits perfectly centered inside the cell opening.
-                float borderPx = 1f * uiScale;
-                snapOrigin = new Vector2(contentScreen.X, contentScreen.Y - topY);
-                snapStartX = startX; snapStartY = startY; snapStepX = stepX; snapStepY = stepY;
-                snapHotbarY = hotbarY; snapSlotPx = slotPx;
+                float borderPx = UiLayout.Design(new Vector2(UiLayout.SlotBorder), uiScale).X;
 
                 for (int row = 0; row < 4; row++)
                 {
@@ -172,7 +199,8 @@ namespace Cubuild.Renderer
                         int slot = row * 10 + col;
                         var contents = (_hud.BagSlots != null && slot < _hud.BagSlots.Count)
                             ? _hud.BagSlots[slot] : default;
-                        ImGui.SetCursorPos(new Vector2(startX + col * stepX + borderPx, yBase + startY + row * stepY + borderPx));
+                        ImGui.SetCursorPos(UiLayout.Snap(new Vector2(startX + col * stepX + borderPx,
+                            yBase + startY + row * stepY + borderPx)));
                         DrawInventorySlotCellAt($"bg{slot}", contents.ItemId, contents.Count, 0, slot, slotPx, fg, fgTextCol);
                     }
                 }
@@ -180,7 +208,8 @@ namespace Cubuild.Renderer
                 {
                     int bid = (_hud.Hotbar != null && i < _hud.Hotbar.Count) ? _hud.Hotbar[i] : 0;
                     int count = (_hud.HotbarCounts != null && i < _hud.HotbarCounts.Count) ? _hud.HotbarCounts[i] : 0;
-                    ImGui.SetCursorPos(new Vector2(startX + i * stepX + borderPx, yBase + hotbarY + borderPx));
+                    ImGui.SetCursorPos(UiLayout.Snap(new Vector2(startX + i * stepX + borderPx,
+                        yBase + hotbarY + borderPx)));
                     DrawInventorySlotCellAt($"hb{i}", bid, count, 1, i, slotPx, fg, fgTextCol);
                 }
             }
@@ -194,10 +223,10 @@ namespace Cubuild.Renderer
                         int slot = row * 10 + col;
                         var contents = (_hud.BagSlots != null && slot < _hud.BagSlots.Count)
                             ? _hud.BagSlots[slot] : default;
-                        DrawInventorySlotCell($"bg{slot}", contents.ItemId, contents.Count, 0, slot);
-                        if (col != 9) ImGui.SameLine(0, 4);
+                        DrawInventorySlotCell($"bg{slot}", contents.ItemId, contents.Count, 0, slot, uiScale);
+                        if (col != 9) ImGui.SameLine(0, UiLayout.Design(new Vector2(UiLayout.SlotPitch - UiLayout.SlotSize), uiScale).X);
                     }
-                    if (row != 3) ImGui.Dummy(new Vector2(0, 2));
+                    if (row != 3) ImGui.Dummy(new Vector2(0, UiLayout.Design(new Vector2(UiLayout.SlotPitch - UiLayout.SlotSize), uiScale).Y));
                 }
                 ImGui.Dummy(new Vector2(0, 8));
                 ImGui.Separator();
@@ -206,8 +235,8 @@ namespace Cubuild.Renderer
                 {
                     int bid = (_hud.Hotbar != null && i < _hud.Hotbar.Count) ? _hud.Hotbar[i] : 0;
                     int count = (_hud.HotbarCounts != null && i < _hud.HotbarCounts.Count) ? _hud.HotbarCounts[i] : 0;
-                    DrawInventorySlotCell($"hb{i}", bid, count, 1, i);
-                    if (i != 9) ImGui.SameLine(0, 4);
+                    DrawInventorySlotCell($"hb{i}", bid, count, 1, i, uiScale);
+                    if (i != 9) ImGui.SameLine(0, UiLayout.Design(new Vector2(UiLayout.SlotPitch - UiLayout.SlotSize), uiScale).X);
                 }
             }
             else
@@ -218,7 +247,8 @@ namespace Cubuild.Renderer
                 // click whichever bag or hotbar cell you want it in. That needs real slots on
                 // screen, so the player's hotbar is drawn underneath the palette. Only the 10
                 // hotbar slots: creative has infinite everything, so a 4-row bag is pure clutter.
-                float cell = 48f, cellStep = 52f;
+                float cell = UiLayout.Design(new Vector2(UiLayout.SlotSize), uiScale).X;
+                float cellStep = UiLayout.Design(new Vector2(UiLayout.SlotPitch), uiScale).X;
                 float slotsH = cellStep + 26f;
                 float paletteH = Math.Max(60f, winH - 48f - slotsH - 8f);
                 ImGui.BeginChild("##palette", new Vector2(0f, paletteH));
@@ -259,13 +289,10 @@ namespace Cubuild.Renderer
                     var uv = _blockIconUv[id];
                     string name = BlockRegistry.GetById(id).DisplayName;
                     ImGui.PushID(id);
-                    if (ImGui.ImageButton($"##icon{id}", _iconImGuiId, new Vector2(48, 48),
-                            new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W),
-                            Vector4.Zero, Vector4.One))
+                    if (DrawPaletteIconButton("##icon", _iconImGuiId, uv, new Vector2(cell), name))
                     {
                         _inventorySelections.Enqueue(id);
                     }
-                    if (ImGui.IsItemHovered()) ImGui.SetTooltip(name);
                     ImGui.PopID();
                     drawn++;
                     // Spacing must match cellStep EXACTLY (not the default SameLine gap), so
@@ -283,13 +310,10 @@ namespace Cubuild.Renderer
                     if (drawn > 0 && ImGui.GetContentRegionAvail().X < cellStep) ImGui.NewLine();
                     string name = ItemRegistry.Get(id).DisplayName;
                     ImGui.PushID(id);
-                    if (ImGui.ImageButton($"##itemicon{id}", iconTex, new Vector2(48, 48),
-                            new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W),
-                            Vector4.Zero, Vector4.One))
+                    if (DrawPaletteIconButton("##itemicon", iconTex, uv, new Vector2(cell), name))
                     {
                         _inventorySelections.Enqueue(id);
                     }
-                    if (ImGui.IsItemHovered()) ImGui.SetTooltip(name);
                     ImGui.PopID();
                     drawn++;
                     ImGui.SameLine(0, cellStep - cell);
@@ -302,8 +326,8 @@ namespace Cubuild.Renderer
                 {
                     int bid = (_hud.Hotbar != null && i < _hud.Hotbar.Count) ? _hud.Hotbar[i] : 0;
                     int count = (_hud.HotbarCounts != null && i < _hud.HotbarCounts.Count) ? _hud.HotbarCounts[i] : 0;
-                    DrawInventorySlotCell($"chb{i}", bid, count, 1, i);
-                    if (i != 9) ImGui.SameLine(0, 4);
+                    DrawInventorySlotCell($"chb{i}", bid, count, 1, i, uiScale);
+                    if (i != 9) ImGui.SameLine(0, cellStep - cell);
                 }
             }
 
@@ -317,18 +341,7 @@ namespace Cubuild.Renderer
             // Applies to creative too: the cursor stack and click-to-throw both matter once the
             // creative palette can hand you a stack to drag around.
             {
-                // Clicks OUTSIDE the window rect throw items: left = whole stack, right = one.
-                // (Checked against the window rect, not hover flags, so clicks on the hotbar row
-                // inside the window never count as outside.) Creative included - throwing a
-                // creative stack away should discard it, which the main loop handles.
-                var mousePos = ImGui.GetMousePos();
-                bool insideWindow = mousePos.X >= winX && mousePos.X <= winX + winW
-                    && mousePos.Y >= winY && mousePos.Y <= winY + winH;
-                if (!insideWindow)
-                {
-                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) _inventoryClicks.Enqueue((2, 0, 0));
-                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) _inventoryClicks.Enqueue((2, 0, 1));
-                }
+                QueueOutsideInventoryClick(new Vector2(winX, winY), new Vector2(winW, winH));
 
                 // Draw the cursor-held stack floating at the mouse.
                 if (_hud.HeldStack.HasValue)
@@ -342,8 +355,9 @@ namespace Cubuild.Renderer
 
                         // Follow the cursor freely, same pixel-size as the slot cells (48px),
                         // so the stack looks like it belongs to the UI even when dragged between slots.
-                        float half = snapSlotPx > 0f ? snapSlotPx * 0.5f : 16f;
-                        drawList.AddImage(heldTex, mp + new Vector2(-half, -half), mp + new Vector2(half, half),
+                        mp = UiLayout.Snap(mp);
+                        float half = UiLayout.Design(new Vector2(UiLayout.SlotSize), uiScale).X * 0.5f;
+                        drawList.AddImage(heldTex, UiLayout.Snap(mp + new Vector2(-half, -half)), UiLayout.Snap(mp + new Vector2(half, half)),
                             new Vector2(heldUv.X, heldUv.Y), new Vector2(heldUv.X + heldUv.Z, heldUv.Y + heldUv.W));
                         DrawSlotDurabilityOverlay(drawList, mp - new Vector2(half), mp + new Vector2(half),
                             bid, _hud.HeldDurability);
@@ -356,88 +370,54 @@ namespace Cubuild.Renderer
             }
         }
 
+        private void QueueOutsideInventoryClick(Vector2 windowMin, Vector2 windowSize)
+        {
+            var mouse = ImGui.GetMousePos();
+            bool inside = mouse.X >= windowMin.X && mouse.X < windowMin.X + windowSize.X
+                && mouse.Y >= windowMin.Y && mouse.Y < windowMin.Y + windowSize.Y;
+            if (inside) return;
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) _inventoryClicks.Enqueue((2, 0, 0));
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) _inventoryClicks.Enqueue((2, 0, 1));
+        }
+
         // One inventory slot cell: a 48px item icon (or a blank cell) with its count, wired to
         // the drag-click queue. kind: 0=bag, 1=hotbar, 3=quick-move. target: unified slot index
         // for clicks (bag 0..39, hotbar 40..49).
-        private void DrawInventorySlotCell(string id, int itemId, int count, int kind, int target)
+        private void DrawInventorySlotCell(string id, int itemId, int count, int kind, int target, float uiScale)
         {
-            int unified = kind == 1 ? 40 + target : target;
-            bool shift = ImGui.IsKeyDown(ImGuiKey.LeftShift) || ImGui.IsKeyDown(ImGuiKey.RightShift);
-            ImGui.PushID(id);
+            var min = UiLayout.Snap(ImGui.GetCursorScreenPos());
+            var size = UiLayout.Design(new Vector2(UiLayout.SlotSize), uiScale);
+            var max = min + size;
+            var fg = ImGui.GetForegroundDrawList();
+            uint fill = ImGui.ColorConvertFloat4ToU32(new Vector4(0.12f, 0.15f, 0.18f, 1f));
+            uint edge = ImGui.ColorConvertFloat4ToU32(new Vector4(0.55f, 0.60f, 0.64f, 1f));
+            fg.AddRectFilled(min, max, fill);
+            UiLayout.SetCursor(min);
+            DrawInventorySlotCellAt(id, itemId, count, kind, target, size.X, fg,
+                ImGui.ColorConvertFloat4ToU32(Vector4.One));
+            // Draw the border last so even a full-size pixel icon cannot cover it.
+            fg.AddRect(min, max, edge, 0f, 0, UiLayout.Design(new Vector2(UiLayout.SlotBorder), uiScale).X);
+        }
 
-            // Check if this item has a flat sprite (items.png tile) - e.g., sap, flint, etc.
-            // Also check for blocks with items.json overrides (like sap)
-            IntPtr flatTex = IntPtr.Zero;
-            Vector4 flatUv = default;
-            bool hasFlatSprite = TryGetFlatSpriteUv(itemId, out flatUv, out flatTex);
-            if (!hasFlatSprite && itemId < BlockRegistry.Count)
-            {
-                hasFlatSprite = TryGetBlockFlatSpriteUv(itemId, out var blockUv, out var blockTex);
-                if (hasFlatSprite) { flatUv = blockUv; flatTex = blockTex; }
-            }
-
-            if (hasFlatSprite && flatTex != IntPtr.Zero)
-            {
-                ImGui.ImageButton($"##{id}", flatTex, new Vector2(48, 48),
-                    new Vector2(flatUv.X, flatUv.Y), new Vector2(flatUv.X + flatUv.Z, flatUv.Y + flatUv.W),
-                    Vector4.Zero, Vector4.One);
-                if (ImGui.IsItemClicked(ImGuiMouseButton.Left) && shift) _inventoryClicks.Enqueue((3, unified, 0));
-                else if (ImGui.IsItemClicked(ImGuiMouseButton.Left)) _inventoryClicks.Enqueue((kind, unified, 0));
-                if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) _inventoryClicks.Enqueue((kind, unified, 1));
-                if (ImGui.IsItemHovered())
-                {
-                    _hoveredInventorySlot = unified;
-                    // itemId 0 is air: without this guard an empty slot toasts "Air" and
-                    // renders a stray "0" count. The textured path already guards (see ~L381).
-                    if (itemId > 0) ImGui.SetTooltip(ItemTooltip(itemId, kind, target));
-                }
-                if (ItemRegistry.StackSizeOf(itemId) > 1)
-                {
-                    DrawSlotCountOverlay(itemId, count);
-                }
-            }
-            else
-            {
-                // Fallback to block cube icon or item atlas
-                var uv = IconUv(itemId, out IntPtr iconTex);
-                if (iconTex != IntPtr.Zero)
-                {
-                    ImGui.ImageButton($"##{id}", iconTex, new Vector2(48, 48),
-                        new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W),
-                        Vector4.Zero, Vector4.One);
-                    if (ImGui.IsItemClicked(ImGuiMouseButton.Left) && shift) _inventoryClicks.Enqueue((3, unified, 0));
-                    else if (ImGui.IsItemClicked(ImGuiMouseButton.Left)) _inventoryClicks.Enqueue((kind, unified, 0));
-                    if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) _inventoryClicks.Enqueue((kind, unified, 1));
-                    if (ImGui.IsItemHovered())
-                    {
-                        _hoveredInventorySlot = unified;
-                        if (itemId > 0) ImGui.SetTooltip(ItemTooltip(itemId, kind, target));
-                    }
-                    if (ItemRegistry.StackSizeOf(itemId) > 1)
-                    {
-                        DrawSlotCountOverlay(itemId, count);
-                    }
-                }
-                else
-                {
-                    // No icon texture for this item. Draw a plain empty cell with an
-                    // invisible hit target on top. This used to be an ImageButton with UV
-                    // (0,0)-(1,1), which squashed the ENTIRE 48px block-icon atlas into a
-                    // single cell instead of showing a blank slot.
-                    var cellMin = ImGui.GetCursorScreenPos();
-                    ImGui.InvisibleButton($"##{id}", new Vector2(48, 48));
-                    var fgCell = ImGui.GetForegroundDrawList();
-                    fgCell.AddRectFilled(cellMin, cellMin + new Vector2(48, 48),
-                        ImGui.ColorConvertFloat4ToU32(new Vector4(0.12f, 0.12f, 0.12f, 1f)));
-                    if (ImGui.IsItemClicked(ImGuiMouseButton.Left) && shift) _inventoryClicks.Enqueue((3, unified, 0));
-                    else if (ImGui.IsItemClicked(ImGuiMouseButton.Left)) _inventoryClicks.Enqueue((kind, unified, 0));
-                    if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) _inventoryClicks.Enqueue((kind, unified, 1));
-                    if (ImGui.IsItemHovered()) _hoveredInventorySlot = unified;
-                }
-            }
-            DrawSlotDurabilityOverlay(ImGui.GetForegroundDrawList(), ImGui.GetItemRectMin(),
-                ImGui.GetItemRectMax(), itemId, SlotDamage(itemId, kind, target));
-            ImGui.PopID();
+        private bool DrawPaletteIconButton(string id, IntPtr texture, Vector4 uv, Vector2 size, string tooltip)
+        {
+            var min = UiLayout.Snap(ImGui.GetCursorScreenPos());
+            UiLayout.SetCursor(min);
+            ImGui.InvisibleButton(id, size);
+            bool hovered = ImGui.IsItemHovered();
+            bool clicked = ImGui.IsItemClicked(ImGuiMouseButton.Left);
+            var max = min + UiLayout.Snap(size);
+            var draw = ImGui.GetWindowDrawList();
+            uint fill = ImGui.ColorConvertFloat4ToU32(hovered
+                ? new Vector4(0.33f, 0.43f, 0.47f, 1f)
+                : new Vector4(0.12f, 0.15f, 0.18f, 1f));
+            uint edge = ImGui.ColorConvertFloat4ToU32(new Vector4(0.48f, 0.54f, 0.58f, 1f));
+            draw.AddRectFilled(min, max, fill);
+            if (texture != IntPtr.Zero)
+                draw.AddImage(texture, min, max, new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W));
+            draw.AddRect(min, max, edge);
+            if (hovered) ImGui.SetTooltip(tooltip);
+            return clicked;
         }
 
         /// <summary>
@@ -526,13 +506,13 @@ namespace Cubuild.Renderer
         private void DrawInventoryStripBelow(Vector2 origin, float uiScale, Vector2 contentScreen,
             ImDrawListPtr fg, uint fgTextCol)
         {
-            float slotPx = 16f * uiScale;
-            float borderPx = 1f * uiScale;
+            float slotPx = UiLayout.Design(new Vector2(UiLayout.SlotSize), uiScale).X;
             float invTop = origin.Y;
             if (_inventoryImGuiId != IntPtr.Zero)
             {
-                var invTopLeft = contentScreen + new Vector2(origin.X, invTop);
-                fg.AddImage(_inventoryImGuiId, invTopLeft, invTopLeft + new Vector2(190f, 111f) * uiScale, Vector2.Zero, Vector2.One);
+                var invTopLeft = UiLayout.Snap(contentScreen + new Vector2(origin.X, invTop));
+                fg.AddImage(_inventoryImGuiId, invTopLeft,
+                    invTopLeft + UiLayout.Design(new Vector2(190f, 111f), uiScale), Vector2.Zero, Vector2.One);
                 for (int row = 0; row < 4; row++)
                 {
                     for (int col = 0; col < 10; col++)
@@ -540,9 +520,8 @@ namespace Cubuild.Renderer
                         int slot = row * 10 + col;
                         var contents = _hud.BagSlots != null && slot < _hud.BagSlots.Count
                             ? _hud.BagSlots[slot] : default;
-                        var pos = new Vector2(origin.X + (5f + col * 18f) * uiScale + borderPx,
-                            invTop + (6f + row * 18f) * uiScale + borderPx);
-                        ImGui.SetCursorScreenPos(contentScreen + pos);
+                        var pos = UiLayout.InventoryBagPoint(invTopLeft, col, row, uiScale);
+                        UiLayout.SetCursor(pos);
                         DrawInventorySlotCellAt($"cbg{slot}", contents.ItemId, contents.Count, 0, slot,
                             slotPx, fg, fgTextCol);
                     }
@@ -551,16 +530,17 @@ namespace Cubuild.Renderer
                 {
                     int bid = _hud.Hotbar != null && i < _hud.Hotbar.Count ? _hud.Hotbar[i] : 0;
                     int count = _hud.HotbarCounts != null && i < _hud.HotbarCounts.Count ? _hud.HotbarCounts[i] : 0;
-                    var pos = new Vector2(origin.X + (5f + i * 18f) * uiScale + borderPx,
-                        invTop + 88f * uiScale + borderPx);
-                    ImGui.SetCursorScreenPos(contentScreen + pos);
+                    var pos = UiLayout.InventoryHotbarPoint(invTopLeft, i, uiScale);
+                    UiLayout.SetCursor(pos);
                     DrawInventorySlotCellAt($"chb{i}", bid, count, 1, i, slotPx, fg, fgTextCol);
                 }
             }
             else
             {
                 // No texture: plain grey cells so the menu is still usable.
-                float stepX = 18f * uiScale, stepY = 18f * uiScale;
+                float stepX = UiLayout.Design(new Vector2(UiLayout.SlotPitch), uiScale).X;
+                float stepY = stepX;
+                float slotBorderPx = UiLayout.Design(new Vector2(UiLayout.SlotBorder), uiScale).X;
                 uint slotBorder = ImGui.ColorConvertFloat4ToU32(new Vector4(0.55f, 0.58f, 0.62f, 0.9f));
                 uint slotFill = ImGui.ColorConvertFloat4ToU32(new Vector4(0.13f, 0.16f, 0.19f, 1f));
                 for (int row = 0; row < 4; row++)
@@ -572,16 +552,16 @@ namespace Cubuild.Renderer
                             ? _hud.BagSlots[slot] : default;
                         var pos = new Vector2(origin.X + col * stepX, invTop + row * stepY);
                         DrawCraftingInvCell($"cbg{slot}", contents.ItemId, contents.Count, pos, 0, slot,
-                            slotPx, 3f, slotFill, slotBorder, contentScreen, fg, fgTextCol);
+                            slotPx, slotBorderPx, slotFill, slotBorder, contentScreen, fg, fgTextCol);
                     }
                 }
                 for (int i = 0; i < 10; i++)
                 {
                     int bid = _hud.Hotbar != null && i < _hud.Hotbar.Count ? _hud.Hotbar[i] : 0;
                     int count = _hud.HotbarCounts != null && i < _hud.HotbarCounts.Count ? _hud.HotbarCounts[i] : 0;
-                    var pos = new Vector2(origin.X + i * stepX, invTop + 4f * stepY + 12f);
+                    var pos = new Vector2(origin.X + i * stepX, invTop + 4f * stepY + UiLayout.Design(new Vector2(4f), uiScale).Y);
                     DrawCraftingInvCell($"chb{i}", bid, count, pos, 1, i,
-                        slotPx, 3f, slotFill, slotBorder, contentScreen, fg, fgTextCol);
+                        slotPx, slotBorderPx, slotFill, slotBorder, contentScreen, fg, fgTextCol);
                 }
             }
         }
@@ -592,23 +572,26 @@ namespace Cubuild.Renderer
         // Layout is in design pixels at the same 3x scale as the other panels.
         private void DrawSmeltWindow(Vector2 displaySize)
         {
-            const float uiScale = UiLayout.Scale;
+            float uiScale = UiLayout.FitScale(displaySize, new Vector2(190f, 112f + 111f),
+                fixedOverhead: new Vector2(0f, UiLayout.PanelGap * 2f));
             const float panelW = 176f, panelH = 112f;
 
             // The inventory strip below the panel, same as the crafting window.
-            const float invW = 190f * uiScale;
+            float invW = UiLayout.Design(new Vector2(190f, 0f), uiScale).X;
             float winW = Math.Max(invW, panelW * uiScale);
-            float winH = panelH * uiScale + 24f + 111f * uiScale + 24f;
-            var smeltWinPos = UiLayout.Center(displaySize, new Vector2(winW, winH));
+            float inventoryHeight = UiLayout.Design(new Vector2(0f, 111f), uiScale).Y;
+            float panelHeight = UiLayout.Design(new Vector2(0f, panelH), uiScale).Y;
+            float winH = panelHeight + UiLayout.PanelGap + inventoryHeight + UiLayout.PanelGap;
+            var smeltWinPos = UiLayout.Center(displaySize, new Vector2(winW, winH), 12f);
             float winX = smeltWinPos.X;
-            float winY = Math.Max(30f, smeltWinPos.Y);
+            float winY = smeltWinPos.Y;
             Vector2 panelOffset = new((winW - panelW * uiScale) * 0.5f, 0f);
 
             var fgOverlay = ImGui.GetForegroundDrawList();
             uint dimCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.10f, 0.10f, 0.10f, 0.65f));
             fgOverlay.AddRectFilled(Vector2.Zero, displaySize, dimCol);
 
-            ImGui.SetNextWindowPos(new Vector2(winX, winY), ImGuiCond.Always);
+            ImGui.SetNextWindowPos(UiLayout.Snap(new Vector2(winX, winY)), ImGuiCond.Always);
             ImGui.SetNextWindowSize(new Vector2(winW, winH), ImGuiCond.Always);
             ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize
                 | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar
@@ -619,7 +602,7 @@ namespace Cubuild.Renderer
             var fg = ImGui.GetForegroundDrawList();
             uint fgTextCol = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 1f, 1f, 1f));
 
-            var panelTopLeft = contentScreen + panelOffset;
+            var panelTopLeft = UiLayout.Snap(contentScreen + panelOffset);
             uint panelCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.33f, 0.34f, 0.34f, 1f));
             uint cellCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.20f, 0.21f, 0.21f, 1f));
             fg.AddRect(panelTopLeft, panelTopLeft + new Vector2(panelW, panelH) * uiScale, panelCol, 4f * uiScale);
@@ -638,8 +621,8 @@ namespace Cubuild.Renderer
             float burn = Math.Clamp(_hud.SmeltBurnProgress, 0f, 1f);
             if (burn > 0f)
             {
-                var flameBase = panelTopLeft + new Vector2(62, 44) * uiScale;
-                var flameSize = new Vector2(14, 18) * uiScale;
+                var flameBase = UiLayout.ScreenPoint(panelTopLeft, new Vector2(62, 44), uiScale);
+                var flameSize = UiLayout.Design(new Vector2(14, 18), uiScale);
                 uint flameCol = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 0.62f, 0.13f, 1f));
                 fg.AddRectFilled(flameBase + new Vector2(0, flameSize.Y * (1f - burn)), flameBase + flameSize, flameCol);
             }
@@ -650,18 +633,18 @@ namespace Cubuild.Renderer
             float prog = Math.Clamp(_hud.SmeltProgress, 0f, 1f);
             if (prog > 0f)
             {
-                var barA = panelTopLeft + new Vector2(86, 32) * uiScale;
-                var barB = panelTopLeft + new Vector2(130, 38) * uiScale;
+                var barA = UiLayout.ScreenPoint(panelTopLeft, new Vector2(86, 32), uiScale);
+                var barB = UiLayout.ScreenPoint(panelTopLeft, new Vector2(130, 38), uiScale);
                 uint fillCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.85f, 0.85f, 0.85f, 1f));
                 var filled = barA + (barB - barA) * prog;
                 fg.AddRectFilled(barA, filled, fillCol);
             }
 
             // "Flame" / arrow labels so the mockup reads clearly.
-            fg.AddText(panelTopLeft + new Vector2(8, 30) * uiScale, ImGui.ColorConvertFloat4ToU32(new Vector4(0.9f, 0.9f, 0.9f, 1f)), "INPUT");
-            fg.AddText(panelTopLeft + new Vector2(8, 66) * uiScale, ImGui.ColorConvertFloat4ToU32(new Vector4(0.9f, 0.9f, 0.9f, 1f)), "FUEL");
-            fg.AddText(panelTopLeft + new Vector2(138, 48) * uiScale, ImGui.ColorConvertFloat4ToU32(new Vector4(0.9f, 0.9f, 0.9f, 1f)), "OUT");
-            fg.AddText(panelTopLeft + new Vector2(86, 22) * uiScale, ImGui.ColorConvertFloat4ToU32(new Vector4(0.75f, 0.75f, 0.75f, 1f)), "S M E L T");
+            fg.AddText(UiLayout.ScreenPoint(panelTopLeft, new Vector2(8, 30), uiScale), ImGui.ColorConvertFloat4ToU32(new Vector4(0.9f, 0.9f, 0.9f, 1f)), "INPUT");
+            fg.AddText(UiLayout.ScreenPoint(panelTopLeft, new Vector2(8, 66), uiScale), ImGui.ColorConvertFloat4ToU32(new Vector4(0.9f, 0.9f, 0.9f, 1f)), "FUEL");
+            fg.AddText(UiLayout.ScreenPoint(panelTopLeft, new Vector2(138, 48), uiScale), ImGui.ColorConvertFloat4ToU32(new Vector4(0.9f, 0.9f, 0.9f, 1f)), "OUT");
+            fg.AddText(UiLayout.ScreenPoint(panelTopLeft, new Vector2(86, 22), uiScale), ImGui.ColorConvertFloat4ToU32(new Vector4(0.75f, 0.75f, 0.75f, 1f)), "S M E L T");
 
             // The three cells. Click kinds: 6 = kiln slot (0 input, 1 fuel, 2 output).
             var inStack = _hud.SmeltInput ?? (0, 0);
@@ -673,27 +656,29 @@ namespace Cubuild.Renderer
 
             // Freight actions occupy their own aligned row below the slots. Their hit targets
             // use the same screen-space origin as the visible buttons.
-            DrawSmeltActionButton("smeltload", "LOAD CART", 8, panelTopLeft + new Vector2(6, 84) * uiScale,
-                new Vector2(80, 18) * uiScale, fg, fgTextCol);
-            DrawSmeltActionButton("smeltstore", "STORE OUTPUT", 9, panelTopLeft + new Vector2(90, 84) * uiScale,
-                new Vector2(80, 18) * uiScale, fg, fgTextCol);
+            DrawSmeltActionButton("smeltload", "LOAD CART", 8,
+                UiLayout.ScreenPoint(panelTopLeft, new Vector2(6, 84), uiScale),
+                UiLayout.Design(new Vector2(80, 18), uiScale), fg, fgTextCol);
+            DrawSmeltActionButton("smeltstore", "STORE OUTPUT", 9,
+                UiLayout.ScreenPoint(panelTopLeft, new Vector2(90, 84), uiScale),
+                UiLayout.Design(new Vector2(80, 18), uiScale), fg, fgTextCol);
 
             // Ghost preview of what the input will become, drawn in the empty output well.
             if (outStack.ItemId == 0 && _hud.SmeltOutputPreview > 0)
             {
                 int prev = _hud.SmeltOutputPreview;
-                var rmin = panelTopLeft + outCell * uiScale;
-                var rmax = rmin + cellSize * uiScale;
+                var rmin = UiLayout.ScreenPoint(panelTopLeft, outCell, uiScale);
+                var rmax = rmin + UiLayout.Design(cellSize, uiScale);
                 if (TryGetFlatSpriteUv(prev, out var puv, out IntPtr ptex) && ptex != IntPtr.Zero)
                 {
-                    fg.AddImage(ptex, rmin + new Vector2(2, 2) * uiScale, rmax - new Vector2(2, 2) * uiScale,
+                    fg.AddImage(ptex, UiLayout.ScreenPoint(rmin, new Vector2(2), uiScale), rmax - UiLayout.Design(new Vector2(2), uiScale),
                         new Vector2(puv.X, puv.Y), new Vector2(puv.X + puv.Z, puv.Y + puv.W));
                 }
                 else
                 {
                     var uv = IconUv(prev, out IntPtr tex);
                     if (tex != IntPtr.Zero)
-                        fg.AddImage(tex, rmin + new Vector2(2, 2) * uiScale, rmax - new Vector2(2, 2) * uiScale,
+                        fg.AddImage(tex, UiLayout.ScreenPoint(rmin, new Vector2(2), uiScale), rmax - UiLayout.Design(new Vector2(2), uiScale),
                             new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W));
                 }
             }
@@ -702,12 +687,15 @@ namespace Cubuild.Renderer
             if (!string.IsNullOrEmpty(_hud.SmeltStatus))
             {
                 uint warnCol = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 0.72f, 0.30f, 1f));
-                fg.AddText(panelTopLeft + new Vector2(2f, panelH * uiScale + 5f), warnCol, _hud.SmeltStatus);
+                fg.AddText(UiLayout.ScreenPoint(panelTopLeft,
+                    new Vector2(2f, panelH + 5f / uiScale), uiScale), warnCol, _hud.SmeltStatus);
             }
 
-            DrawInventoryStripBelow(new Vector2(0f, panelH * uiScale + 24f), uiScale, contentScreen, fg, fgTextCol);
+            DrawInventoryStripBelow(new Vector2(0f, panelHeight + UiLayout.PanelGap), uiScale, contentScreen, fg, fgTextCol);
             ImGui.End();
             ImGui.PopStyleVar();
+
+            QueueOutsideInventoryClick(new Vector2(winX, winY), new Vector2(winW, winH));
 
             // The cursor-held stack floats at the mouse, same as the E-menu and crafting
             // screens. Without this, taking input/fuel out of the kiln made it vanish.
@@ -717,10 +705,10 @@ namespace Cubuild.Renderer
                 var uv = IconUv(heldId, out IntPtr heldTex);
                 if (heldTex != IntPtr.Zero)
                 {
-                    var mp = ImGui.GetMousePos();
+                    var mp = UiLayout.Snap(ImGui.GetMousePos());
                     float half = 16f * uiScale * 0.5f;
                     var drawList = ImGui.GetForegroundDrawList();
-                    drawList.AddImage(heldTex, mp + new Vector2(-half, -half), mp + new Vector2(half, half),
+                    drawList.AddImage(heldTex, UiLayout.Snap(mp + new Vector2(-half, -half)), UiLayout.Snap(mp + new Vector2(half, half)),
                         new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W));
                     DrawSlotDurabilityOverlay(drawList, mp - new Vector2(half), mp + new Vector2(half),
                         heldId, _hud.HeldDurability);
@@ -739,17 +727,20 @@ namespace Cubuild.Renderer
             // Use the same screen-space origin as the panel rectangles. GetWindowPos() is the
             // outer window rect (it includes the border), so mixing it with content-relative
             // coordinates could shift the hitbox a pixel or two away from the drawn cell.
-            var screenMin = contentScreen + panelOffset + cell * uiScale;
-            var screenMax = screenMin + cellSize * uiScale;
-            ImGui.SetCursorScreenPos(screenMin);
+            var screenMin = UiLayout.ScreenPoint(contentScreen + panelOffset, cell, uiScale);
+            var screenMax = screenMin + UiLayout.Design(cellSize, uiScale);
+            UiLayout.SetCursor(screenMin);
             DrawCraftingCellAt(id, itemId, count, screenMin, screenMax, 6, target,
-                1f * uiScale, 16f * uiScale, fg, fgTextCol);
+                UiLayout.Design(new Vector2(1f), uiScale).X,
+                UiLayout.Design(new Vector2(UiLayout.SlotSize), uiScale).X, fg, fgTextCol);
         }
 
         private void DrawSmeltActionButton(string id, string label, int clickKind, Vector2 screenMin,
             Vector2 size, ImDrawListPtr fg, uint textCol)
         {
-            ImGui.SetCursorScreenPos(screenMin);
+            screenMin = UiLayout.Snap(screenMin);
+            size = UiLayout.Snap(size);
+            UiLayout.SetCursor(screenMin);
             ImGui.InvisibleButton("##" + id, size);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Left)) _inventoryClicks.Enqueue((clickKind, 0, 0));
 
@@ -779,32 +770,35 @@ namespace Cubuild.Renderer
         {
             // The mason's bench is the only station that gets the copper panel art.
             int _masonsWorkbenchId = BlockRegistry.GetId("masons_workbench");
-            // Same scale as the survival E-menu (3x) so both panels feel identical.
-            const float uiScale = UiLayout.Scale;
             // A table shows the 3x3 panel (129x66), the pack shows the 2x2 one (111x49).
             bool big = _hud.CraftingGridSize >= 3;
             float imgW = big ? 129f : 111f;
             float imgH = big ? 66f : 49f;
+            float uiScale = UiLayout.FitScale(displaySize, new Vector2(190f, imgH + 111f),
+                fixedOverhead: new Vector2(0f, UiLayout.PanelGap * 2f));
             // The mason's bench gets the copper panel; every other table the stone one.
             IntPtr panelTex = !big ? _craftingImGuiId
                 : (_hud.CraftingTableId == _masonsWorkbenchId ? _masonryCraftingImGuiId : _bigCraftingImGuiId);
             // Inventory section below the panel uses the E-menu texture (190x111 design),
             // which is wider than the crafting art; the art floats centered above it.
-            const float invW = 190f * uiScale;
+            float invW = UiLayout.Design(new Vector2(190f, 0f), uiScale).X;
             float winW = invW;
-            float winH = imgH * uiScale + 24f + 111f * uiScale + 24f;
-            var winPos = UiLayout.Center(displaySize, new Vector2(winW, winH));
+            float panelHeight = UiLayout.Design(new Vector2(0f, imgH), uiScale).Y;
+            float inventoryHeight = UiLayout.Design(new Vector2(0f, 111f), uiScale).Y;
+            float panelGap = UiLayout.PanelGap;
+            float winH = panelHeight + panelGap + inventoryHeight + panelGap;
+            var winPos = UiLayout.Center(displaySize, new Vector2(winW, winH), 12f);
             float winX = winPos.X;
-            float winY = Math.Max(30f, winPos.Y);
+            float winY = winPos.Y;
             // Panel art sits centered above the inventory section.
-            Vector2 artOffset = new((winW - imgW * uiScale) * 0.5f, 0f);
+            Vector2 artOffset = UiLayout.Snap(new Vector2((winW - imgW * uiScale) * 0.5f, 0f));
 
             // Dim the world behind the panel, like the E-menu.
             var fgOverlay = ImGui.GetForegroundDrawList();
             uint dimCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.10f, 0.10f, 0.10f, 0.65f));
             fgOverlay.AddRectFilled(Vector2.Zero, displaySize, dimCol);
 
-            ImGui.SetNextWindowPos(new Vector2(winX, winY), ImGuiCond.Always);
+            ImGui.SetNextWindowPos(UiLayout.Snap(new Vector2(winX, winY)), ImGuiCond.Always);
             ImGui.SetNextWindowSize(new Vector2(winW, winH), ImGuiCond.Always);
             ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize
                 | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar
@@ -817,32 +811,34 @@ namespace Cubuild.Renderer
 
             // The panel art (or a plain fallback if the texture is missing), centered
             // horizontally above the inventory section.
-            var artTopLeft = contentScreen + artOffset;
+            var artTopLeft = UiLayout.Snap(contentScreen + artOffset);
             if (panelTex != IntPtr.Zero)
             {
-                fg.AddImage(panelTex, artTopLeft, artTopLeft + new Vector2(imgW * uiScale, imgH * uiScale), Vector2.Zero, Vector2.One);
+                fg.AddImage(panelTex, artTopLeft, artTopLeft + UiLayout.Design(new Vector2(imgW, imgH), uiScale), Vector2.Zero, Vector2.One);
             }
             else
             {
                 uint panelCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.33f, 0.34f, 0.34f, 1f));
                 uint cellCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.20f, 0.21f, 0.21f, 1f));
-                fg.AddRectFilled(artTopLeft, artTopLeft + new Vector2(imgW, imgH) * uiScale, panelCol);
+                fg.AddRectFilled(artTopLeft, artTopLeft + UiLayout.Design(new Vector2(imgW, imgH), uiScale), panelCol);
                 // The grid box, then the result well beside it.
-                fg.AddRectFilled(artTopLeft + new Vector2(7f, 7f) * uiScale, artTopLeft + new Vector2(7f + (big ? 3 : 2) * 18f, 7f + (big ? 3 : 2) * 18f) * uiScale, cellCol);
+                fg.AddRectFilled(UiLayout.ScreenPoint(artTopLeft, new Vector2(7f), uiScale),
+                    UiLayout.ScreenPoint(artTopLeft, new Vector2(7f + (big ? 3 : 2) * 18f), uiScale), cellCol);
                 var well = big ? new Vector2(105, 25) : new Vector2(87, 16);
-                fg.AddRectFilled(artTopLeft + well * uiScale, artTopLeft + (well + new Vector2(16f, 16f)) * uiScale, cellCol);
+                fg.AddRectFilled(UiLayout.ScreenPoint(artTopLeft, well, uiScale),
+                    UiLayout.ScreenPoint(artTopLeft, well + new Vector2(16f, 16f), uiScale), cellCol);
             }
 
             // Grid cells. Both panels share the same 18px design pitch starting at (7,7):
             // the 2x2 art uses the first two columns/rows, the 3x3 adds a third.
             int cols = big ? 3 : 2;
             int gridSlots = cols * cols;
-            var gridSize = new Vector2(16, 16);
+            var gridSize = UiLayout.Design(new Vector2(UiLayout.SlotSize), uiScale);
             for (int i = 0; i < gridSlots; i++)
             {
                 var cell = new Vector2(7 + (i % cols) * 18, 7 + (i / cols) * 18);
-                var screenMin = artTopLeft + cell * uiScale;
-                var screenMax = screenMin + gridSize * uiScale;
+                var screenMin = UiLayout.ScreenPoint(artTopLeft, cell, uiScale);
+                var screenMax = screenMin + gridSize;
                 // Translate the visible cell into the 3-wide backing grid. On a 2x2 panel
                 // this is not identity - without it the bottom-left cell would point at the
                 // wrong slot (and land outside the box, refusing the click entirely).
@@ -850,22 +846,23 @@ namespace Cubuild.Renderer
                 (int ItemId, int Count) contents = _hud.CraftingSlots != null && gridIndex >= 0
                     && gridIndex < _hud.CraftingSlots.Count
                     ? _hud.CraftingSlots[gridIndex] : (0, 0);
-                ImGui.SetCursorScreenPos(artTopLeft + cell * uiScale);
+                UiLayout.SetCursor(screenMin);
                 DrawCraftingCellAt($"cg{i}", contents.ItemId, contents.Count, screenMin, screenMax,
-                    4, gridIndex, 1f * uiScale, 16f * uiScale, fg, fgTextCol);
+                    4, gridIndex, UiLayout.Design(new Vector2(1f), uiScale).X, gridSize.X, fg, fgTextCol);
             }
 
             // Result well: shows the crafted product; left click crafts.
             {
                 var well = big ? new Vector2(105, 25) : new Vector2(87, 16);
                 var wellSize = new Vector2(16, 16);
-                var screenMin = artTopLeft + well * uiScale;
-                var screenMax = screenMin + wellSize * uiScale;
-                ImGui.SetCursorScreenPos(artTopLeft + well * uiScale);
+                var screenMin = UiLayout.ScreenPoint(artTopLeft, well, uiScale);
+                var screenMax = screenMin + UiLayout.Design(wellSize, uiScale);
+                UiLayout.SetCursor(screenMin);
                 int resId = _hud.CraftingResult?.ItemId ?? 0;
                 int resCount = _hud.CraftingResult?.Count ?? 0;
                 DrawCraftingCellAt("cres", resId, resCount, screenMin, screenMax, 5, 0,
-                    4f * uiScale, 15f * uiScale, fg, fgTextCol);
+                    UiLayout.Design(new Vector2(4f), uiScale).X,
+                    UiLayout.Design(new Vector2(15f), uiScale).X, fg, fgTextCol);
             }
 
             // Cursor cell: was a display-only copy of the held stack, but it made the picked
@@ -873,20 +870,19 @@ namespace Cubuild.Renderer
             // the held stack already floats at the mouse cursor like the E-menu.
 
             // ---- player inventory below the panel ----
-            DrawInventoryStripBelow(new Vector2(0f, imgH * uiScale + 24f), uiScale, contentScreen, fg, fgTextCol);
+            if (!string.IsNullOrWhiteSpace(_hud.CraftingStatus))
+            {
+                uint feedback = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 0.72f, 0.30f, 1f));
+                fg.AddText(UiLayout.Snap(contentScreen + new Vector2(4f, panelHeight + 4f)),
+                    feedback, _hud.CraftingStatus);
+            }
+            DrawInventoryStripBelow(new Vector2(0f, panelHeight + panelGap), uiScale, contentScreen, fg, fgTextCol);
 
             ImGui.End();
             ImGui.PopStyleVar(); // WindowPadding
 
             // Clicks outside the window throw items, matching the E-menu.
-            var mousePos = ImGui.GetMousePos();
-            bool insideWindow = mousePos.X >= winX && mousePos.X <= winX + winW
-                && mousePos.Y >= winY && mousePos.Y <= winY + winH;
-            if (!insideWindow)
-            {
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) _inventoryClicks.Enqueue((2, 0, 0));
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Right)) _inventoryClicks.Enqueue((2, 0, 1));
-            }
+            QueueOutsideInventoryClick(new Vector2(winX, winY), new Vector2(winW, winH));
 
             // The cursor-held stack floats at the mouse, like the E-menu.
             if (_hud.HeldStack.HasValue)
@@ -895,10 +891,10 @@ namespace Cubuild.Renderer
                 var heldUv2 = IconUv(bid, out IntPtr heldTex2);
                 if (heldTex2 != IntPtr.Zero)
                 {
-                    var mp = ImGui.GetMousePos();
+                    var mp = UiLayout.Snap(ImGui.GetMousePos());
                     var drawList = ImGui.GetForegroundDrawList();
-                    float half = 16f * uiScale * 0.5f;
-                    drawList.AddImage(heldTex2, mp + new Vector2(-half, -half), mp + new Vector2(half, half),
+                    float half = UiLayout.Design(new Vector2(UiLayout.SlotSize), uiScale).X * 0.5f;
+                    drawList.AddImage(heldTex2, UiLayout.Snap(mp + new Vector2(-half, -half)), UiLayout.Snap(mp + new Vector2(half, half)),
                         new Vector2(heldUv2.X, heldUv2.Y), new Vector2(heldUv2.X + heldUv2.Z, heldUv2.Y + heldUv2.W));
                     DrawSlotDurabilityOverlay(drawList, mp - new Vector2(half), mp + new Vector2(half),
                         bid, _hud.HeldDurability);
@@ -914,18 +910,25 @@ namespace Cubuild.Renderer
         // kind 7 and share the normal cursor stack, matching the other container interactions.
         private void DrawOreCartWindow(Vector2 displaySize)
         {
-            const float uiScale = UiLayout.Scale;
-            const float invW = 190f * uiScale;
-            const float cargoH = 158f;
+            float uiScale = UiLayout.FitScale(displaySize, new Vector2(190f, 54f + 111f),
+                fixedOverhead: new Vector2(0f, UiLayout.PanelGap * 2f));
+            float invW = UiLayout.Design(new Vector2(190f, 0f), uiScale).X;
+            float slotPx = UiLayout.Design(new Vector2(14f), uiScale).X;
+            float pitch = UiLayout.Design(new Vector2(17f), uiScale).X;
+            float slotsY = Math.Max(UiLayout.Design(new Vector2(0f, 23f), uiScale).Y, 66f);
+            float cargoH = Math.Max(UiLayout.Design(new Vector2(0f, 54f), uiScale).Y,
+                slotsY + pitch + slotPx);
             float winW = invW;
-            float winH = cargoH + 24f + 111f * uiScale + 24f;
-            var cartWinPos = UiLayout.Center(displaySize, new Vector2(winW, winH));
+            float panelGap = UiLayout.PanelGap;
+            float inventoryHeight = UiLayout.Design(new Vector2(0f, 111f), uiScale).Y;
+            float winH = cargoH + panelGap + inventoryHeight + panelGap;
+            var cartWinPos = UiLayout.Center(displaySize, new Vector2(winW, winH), 12f);
             float winX = cartWinPos.X;
-            float winY = Math.Max(24f, cartWinPos.Y);
+            float winY = cartWinPos.Y;
 
             uint dimCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.10f, 0.10f, 0.10f, 0.68f));
             ImGui.GetForegroundDrawList().AddRectFilled(Vector2.Zero, displaySize, dimCol);
-            ImGui.SetNextWindowPos(new Vector2(winX, winY), ImGuiCond.Always);
+            ImGui.SetNextWindowPos(UiLayout.Snap(new Vector2(winX, winY)), ImGuiCond.Always);
             ImGui.SetNextWindowSize(new Vector2(winW, winH), ImGuiCond.Always);
             var flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove
                 | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground;
@@ -942,33 +945,32 @@ namespace Cubuild.Renderer
             var panelMin = contentScreen;
             var panelMax = panelMin + new Vector2(winW, cargoH);
             fg.AddRectFilled(panelMin, panelMax, panelCol, 5f);
-            fg.AddText(panelMin + new Vector2(12f, 8f), textCol, "Ore Cart Cargo");
-            fg.AddText(panelMin + new Vector2(12f, 30f), mutedCol,
-                "Left: take / place    Right: half / place 1    E / Esc: close");
-            fg.AddText(panelMin + new Vector2(12f, 52f), mutedCol, "Heavy ore and materials only");
+            fg.AddText(UiLayout.Snap(panelMin + new Vector2(12f, 8f)), textCol, "Ore Cart Cargo · heavy only");
+            fg.AddText(UiLayout.Snap(panelMin + new Vector2(12f, 30f)), mutedCol, "L: take / place");
+            fg.AddText(UiLayout.Snap(panelMin + new Vector2(12f, 46f)), mutedCol, "R: half / 1 · E/Esc close");
 
-            const float slotPx = 42f;
-            const float pitch = 51f;
             float slotsX = (winW - pitch * 4f) * 0.5f;
-            const float slotsY = 63f;
             for (int i = 0; i < OreCartEntity.CargoSlotCount; i++)
             {
                 int row = i / 4, col = i % 4;
                 var pos = new Vector2(slotsX + col * pitch, slotsY + row * pitch);
-                var screenMin = contentScreen + pos;
+                var screenMin = UiLayout.Snap(contentScreen + pos);
                 var screenMax = screenMin + new Vector2(slotPx, slotPx);
                 fg.AddRectFilled(screenMin, screenMax, cellCol);
                 fg.AddRect(screenMin, screenMax, edgeCol, 0f, 0, 2f);
                 var contents = _hud.OreCartSlots != null && i < _hud.OreCartSlots.Count
                     ? _hud.OreCartSlots[i] : default;
-                ImGui.SetCursorScreenPos(contentScreen + pos);
+                UiLayout.SetCursor(screenMin);
                 DrawCraftingCellAt($"ocargo{i}", contents.ItemId, contents.Count, screenMin, screenMax,
-                    7, i, 4f, 34f, fg, textCol);
+                    7, i, UiLayout.Design(new Vector2(1f), uiScale).X,
+                    UiLayout.Design(new Vector2(12f), uiScale).X, fg, textCol);
             }
 
-            DrawInventoryStripBelow(new Vector2(0f, cargoH + 24f), uiScale, contentScreen, fg, textCol);
+            DrawInventoryStripBelow(new Vector2(0f, cargoH + panelGap), uiScale, contentScreen, fg, textCol);
             ImGui.End();
             ImGui.PopStyleVar();
+
+            QueueOutsideInventoryClick(new Vector2(winX, winY), new Vector2(winW, winH));
 
             if (_hud.HeldStack.HasValue)
             {
@@ -976,10 +978,10 @@ namespace Cubuild.Renderer
                 var uv = IconUv(itemId, out IntPtr texture);
                 if (texture != IntPtr.Zero)
                 {
-                    var mouse = ImGui.GetMousePos();
-                    const float half = 24f;
+                    var mouse = UiLayout.Snap(ImGui.GetMousePos());
+                    float half = UiLayout.Design(new Vector2(16f), uiScale).X * 0.5f;
                     var drawList = ImGui.GetForegroundDrawList();
-                    drawList.AddImage(texture, mouse + new Vector2(-half, -half), mouse + new Vector2(half, half),
+                    drawList.AddImage(texture, UiLayout.Snap(mouse + new Vector2(-half, -half)), UiLayout.Snap(mouse + new Vector2(half, half)),
                         new Vector2(uv.X, uv.Y), new Vector2(uv.X + uv.Z, uv.Y + uv.W));
                     DrawSlotDurabilityOverlay(drawList, mouse - new Vector2(half), mouse + new Vector2(half),
                         itemId, _hud.HeldDurability);
@@ -997,12 +999,12 @@ namespace Cubuild.Renderer
             int kind, int target, float slotPx, float borderPx, uint fillCol, uint borderCol,
             Vector2 contentScreen, ImDrawListPtr fg, uint fgTextCol)
         {
-            var screenMin = contentScreen + pos;
-            var screenMax = screenMin + new Vector2(slotPx, slotPx);
+            var screenMin = UiLayout.Snap(contentScreen + pos);
+            var screenMax = screenMin + UiLayout.Snap(new Vector2(slotPx, slotPx));
             fg.AddRectFilled(screenMin, screenMax, fillCol);
-            fg.AddRect(screenMin, screenMax, borderCol, 0f, 0, borderPx);
-            ImGui.SetCursorScreenPos(contentScreen + pos);
+            UiLayout.SetCursor(screenMin);
             DrawInventorySlotCellAt(id, itemId, count, kind, target, slotPx, fg, fgTextCol);
+            fg.AddRect(screenMin, screenMax, borderCol, 0f, 0, borderPx);
         }
 
         // One crafting cell: invisible click target (window layer) whose item icon + count are
@@ -1011,6 +1013,10 @@ namespace Cubuild.Renderer
         private void DrawCraftingCellAt(string id, int itemId, int count, Vector2 screenMin, Vector2 screenMax,
             int kind, int target, float inset, float iconSize, ImDrawListPtr fg, uint fgTextCol)
         {
+            screenMin = UiLayout.Snap(screenMin);
+            screenMax = UiLayout.Snap(screenMax);
+            inset = UiLayout.Snap(inset);
+            iconSize = UiLayout.Snap(iconSize);
             ImGui.PushID(id);
             ImGui.InvisibleButton($"##{id}", screenMax - screenMin);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Left)) _inventoryClicks.Enqueue((kind, target, 0));
@@ -1091,16 +1097,17 @@ namespace Cubuild.Renderer
 
         private void DrawBiomeMenu(Vector2 displaySize)
         {
-            float winW = Math.Min(280, displaySize.X - 32);
-            ImGui.SetNextWindowPos(new Vector2((displaySize.X - winW) / 2f, 120), ImGuiCond.Always);
-            ImGui.SetNextWindowSize(new Vector2(winW, 0), ImGuiCond.Always);
+            float winW = Math.Max(1f, Math.Min(280, displaySize.X - 24f));
+            float winH = Math.Max(1f, Math.Min(360f, displaySize.Y - 24f));
+            ImGui.SetNextWindowPos(UiLayout.Center(displaySize, new Vector2(winW, winH), 12f), ImGuiCond.Always);
+            ImGui.SetNextWindowSize(new Vector2(winW, winH), ImGuiCond.Always);
             ImGui.Begin("##biomemenu", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize
                 | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse);
             ImGui.Text("Teleport to nearest biome");
             ImGui.Separator();
             foreach (var name in BiomeMenuNames)
             {
-                if (ImGui.Button(name, new Vector2(winW - 24, 32)))
+                if (ImGui.Button(name, new Vector2(Math.Max(1f, ImGui.GetContentRegionAvail().X), 32)))
                 {
                     _biomeSelections.Enqueue(name);
                 }
@@ -1154,7 +1161,9 @@ namespace Cubuild.Renderer
 
             // The title/create screens get the dirt background; the pause and death menus just dim
             // the frozen world behind them with a translucent wash (no tiled image).
-            if (m.Screen == GameScreen.Paused)
+            bool settingsOverPausedWorld = m.Screen == GameScreen.Settings
+                && m.SettingsReturnTo == GameScreen.Paused;
+            if (m.Screen == GameScreen.Paused || settingsOverPausedWorld)
             {
                 uint tint = ImGui.ColorConvertFloat4ToU32(new Vector4(0f, 0f, 0f, 0.45f));
                 ImGui.GetBackgroundDrawList().AddRectFilled(Vector2.Zero, size, tint);
@@ -1190,11 +1199,12 @@ namespace Cubuild.Renderer
             if (m.Screen == GameScreen.Title)
             {
                 // Logo sits at the top-center of the screen.
-                const float logoW = 224f;
-                const float logoH = 224f;
+                float logoH = Math.Min(224f, Math.Max(48f, size.Y * 0.3f));
+                float logoW = logoH;
+                float logoY = 30f;
                 if (_logoImGuiId != IntPtr.Zero)
                 {
-                    ImGui.SetNextWindowPos(new Vector2((size.X - logoW) / 2f, 30f), ImGuiCond.Always);
+                    ImGui.SetNextWindowPos(UiLayout.Snap(new Vector2((size.X - logoW) / 2f, logoY)), ImGuiCond.Always);
                     ImGui.SetNextWindowSize(new Vector2(logoW, logoH), ImGuiCond.Always);
                     ImGui.Begin("##logo", windowFlags | ImGuiWindowFlags.NoBackground);
                     ImGui.Image(_logoImGuiId, new Vector2(logoW, logoH));
@@ -1203,7 +1213,7 @@ namespace Cubuild.Renderer
                 else
                 {
                     // Fallback text logo at the same spot.
-                    ImGui.SetNextWindowPos(new Vector2((size.X - 200f) / 2f, 40f), ImGuiCond.Always);
+                    ImGui.SetNextWindowPos(UiLayout.Snap(new Vector2((size.X - 200f) / 2f, logoY + 10f)), ImGuiCond.Always);
                     ImGui.SetNextWindowSize(new Vector2(200, 60), ImGuiCond.Always);
                     ImGui.Begin("##logo", windowFlags | ImGuiWindowFlags.NoBackground);
                     ImGui.SetWindowFontScale(2.4f);
@@ -1220,17 +1230,24 @@ namespace Cubuild.Renderer
                 }
 
                 // Buttons hang lower, in the classic vertical column.
-                ImGui.SetNextWindowPos(new Vector2((size.X - 220f) / 2f, size.Y / 4f + 72f), ImGuiCond.Always);
-                ImGui.SetNextWindowSize(new Vector2(220, 292), ImGuiCond.Always);
+                float titleW = Math.Max(1f, Math.Min(220f, size.X - 24f));
+                float titleH = Math.Max(1f, Math.Min(292f, size.Y - logoH - 60f));
+                float titleY = UiLayout.Snap(Math.Clamp(Math.Max(logoY + logoH + 16f, size.Y / 4f + 72f),
+                    12f, Math.Max(12f, size.Y - titleH - 12f)));
+                float titleButtonW = Math.Max(1f, titleW - 20f);
+                float titleButtonH = Math.Clamp((titleH - 48f) / 5f, 20f, 34f);
+                float titleGap = Math.Max(2f, (titleH - titleButtonH * 5f - 48f) / 4f);
+                ImGui.SetNextWindowPos(UiLayout.Snap(new Vector2((size.X - titleW) / 2f, titleY)), ImGuiCond.Always);
+                ImGui.SetNextWindowSize(new Vector2(titleW, titleH), ImGuiCond.Always);
                 ImGui.Begin("##title", windowFlags);
-                if (ImGui.Button("Singleplayer", new Vector2(200, 34)))
+                if (ImGui.Button("Singleplayer", new Vector2(titleButtonW, titleButtonH)))
                 {
                     m.Screen = GameScreen.WorldSelect;
                     _menuBuffersInitialized = false;
                 }
-                ImGui.Dummy(new Vector2(0, 18));
+                ImGui.Dummy(new Vector2(0, titleGap));
                 ImGui.BeginDisabled();
-                if (ImGui.Button("Multiplayer", new Vector2(200, 34)))
+                if (ImGui.Button("Multiplayer", new Vector2(titleButtonW, titleButtonH)))
                 {
                     m.Screen = GameScreen.Multiplayer;
                     _menuBuffersInitialized = false;
@@ -1238,14 +1255,14 @@ namespace Cubuild.Renderer
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                     ImGui.SetTooltip("Multiplayer is temporarily unavailable in this build.");
                 ImGui.EndDisabled();
-                ImGui.Dummy(new Vector2(0, 18));
-                if (ImGui.Button("Custom Blocks", new Vector2(200, 34)))
+                ImGui.Dummy(new Vector2(0, titleGap));
+                if (ImGui.Button("Custom Blocks", new Vector2(titleButtonW, titleButtonH)))
                 {
                     m.CustomBlockError = "";
                     m.Screen = GameScreen.CustomBlocks;
                 }
-                ImGui.Dummy(new Vector2(0, 18));
-                if (ImGui.Button("Settings", new Vector2(200, 34)))
+                ImGui.Dummy(new Vector2(0, titleGap));
+                if (ImGui.Button("Settings", new Vector2(titleButtonW, titleButtonH)))
                 {
                     m.Screen = GameScreen.Settings;
                     m.SettingsReturnTo = GameScreen.Title;
@@ -1253,8 +1270,8 @@ namespace Cubuild.Renderer
                     m.SelectedCullingMode = GetCullingMode();
                     _menuBuffersInitialized = false;
                 }
-                ImGui.Dummy(new Vector2(0, 18));
-                if (ImGui.Button("Quit", new Vector2(200, 34))) m.QuitClicked = true;
+                ImGui.Dummy(new Vector2(0, titleGap));
+                if (ImGui.Button("Quit", new Vector2(titleButtonW, titleButtonH))) m.QuitClicked = true;
                 ImGui.End();
             }
             else if (m.Screen == GameScreen.CustomBlocks)
@@ -1267,8 +1284,10 @@ namespace Cubuild.Renderer
             }
             else if (m.Screen == GameScreen.CreateWorld)
             {
-                ImGui.SetNextWindowPos(new Vector2(size.X / 2f - 150f, size.Y / 2f - 135f), ImGuiCond.Always);
-                ImGui.SetNextWindowSize(new Vector2(300, 270), ImGuiCond.Always);
+                float createW = Math.Max(1f, Math.Min(300f, size.X - 24f));
+                float createH = Math.Max(1f, Math.Min(270f, size.Y - 24f));
+                ImGui.SetNextWindowPos(UiLayout.Center(size, new Vector2(createW, createH), 12f), ImGuiCond.Always);
+                ImGui.SetNextWindowSize(new Vector2(createW, createH), ImGuiCond.Always);
                 ImGui.Begin("##createworld", windowFlags);
                 ImGui.Text("Create World");
                 ImGui.Spacing();
@@ -1294,12 +1313,12 @@ namespace Cubuild.Renderer
                     m.SelectedMode = GameMode.Survival;
                 }
                 ImGui.Spacing();
-                if (ImGui.Button("Create World", new Vector2(220, 34)))
+                if (ImGui.Button("Create World", new Vector2(Math.Max(1f, ImGui.GetContentRegionAvail().X), 34)))
                 {
                     m.CreateWorldClicked = true;
                 }
                 ImGui.Spacing();
-                if (ImGui.Button("Back", new Vector2(220, 28))) m.Screen = GameScreen.WorldSelect;
+                if (ImGui.Button("Back", new Vector2(Math.Max(1f, ImGui.GetContentRegionAvail().X), 28))) m.Screen = GameScreen.WorldSelect;
                 ImGui.End();
             }
             else if (m.Screen == GameScreen.WorldSelect)
@@ -1307,12 +1326,13 @@ namespace Cubuild.Renderer
                 // World list screen: all saved worlds, each with load / rename / delete buttons,
                 // plus a "Create New World" button and a Back arrow to the title.
                 int count = m.SavedWorlds.Count;
-                float rowH = 36f;
-                float winW = Math.Max(240f, Math.Min(420f, size.X - 24f));
+                float winW = Math.Max(1f, Math.Min(420f, size.X - 24f));
+                bool compactRows = winW < 360f;
+                float rowH = compactRows ? 96f : 36f;
                 float errorH = string.IsNullOrWhiteSpace(m.WorldLoadError) ? 0f : 54f;
-                float contentH = Math.Max(140f, 60f + count * rowH + 60f + errorH);
-                float winH = Math.Max(120f, Math.Min(contentH, size.Y - 24f));
-                ImGui.SetNextWindowPos(new Vector2((size.X - winW) / 2f, Math.Max(12f, size.Y / 4f)), ImGuiCond.Always);
+                float contentH = Math.Max(140f, 80f + count * rowH + 70f + errorH);
+                float winH = Math.Max(1f, Math.Min(contentH, size.Y - 24f));
+                ImGui.SetNextWindowPos(UiLayout.Center(size, new Vector2(winW, winH), 12f), ImGuiCond.Always);
                 ImGui.SetNextWindowSize(new Vector2(winW, winH), ImGuiCond.Always);
                 ImGui.Begin("##worldselect", windowFlags & ~ImGuiWindowFlags.NoScrollbar & ~ImGuiWindowFlags.NoScrollWithMouse);
                 ImGui.SetWindowFontScale(1.3f);
@@ -1337,19 +1357,21 @@ namespace Cubuild.Renderer
                         string worldName = m.SavedWorlds[i];
                         ImGui.PushID(i);
                         // World name button â€” clicking loads the world.
-                        if (ImGui.Button(worldName, new Vector2(260, 28)))
+                        float rowWidth = Math.Max(1f, ImGui.GetContentRegionAvail().X);
+                        float nameWidth = compactRows ? rowWidth : Math.Max(1f, rowWidth - 136f);
+                        if (ImGui.Button(worldName, new Vector2(nameWidth, 28)))
                         {
                             m.SelectedWorldIndex = i;
                             m.LoadWorldClicked = true;
                         }
-                        ImGui.SameLine();
+                        if (!compactRows) ImGui.SameLine();
                         if (ImGui.Button("Rename", new Vector2(60, 28)))
                         {
                             m.RenameWorldIndex = i;
                             m.RenameTarget = worldName;
                             m.RenameWorldClicked = false; // not committed yet â€” wait for the rename popup
                         }
-                        ImGui.SameLine();
+                        if (!compactRows) ImGui.SameLine();
                         if (ImGui.Button("Delete", new Vector2(60, 28)))
                         {
                             m.DeleteWorldIndex = i;
@@ -1363,26 +1385,33 @@ namespace Cubuild.Renderer
                 // Create New World button
                 ImGui.Separator();
                 ImGui.Spacing();
-                if (ImGui.Button("Create New World", new Vector2(200, 32)))
+                float footerGap = ImGui.GetStyle().ItemSpacing.X;
+                float footerWidth = Math.Max(1f, ImGui.GetContentRegionAvail().X);
+                float footerButtonWidth = Math.Max(1f, (footerWidth - footerGap) * 0.5f);
+                if (ImGui.Button("Create New World", new Vector2(footerButtonWidth, 32)))
                 {
                     m.Screen = GameScreen.CreateWorld;
                     _menuBuffersInitialized = false;
                 }
                 ImGui.SameLine();
-                if (ImGui.Button("Back to Title", new Vector2(140, 32))) m.Screen = GameScreen.Title;
+                if (ImGui.Button("Back to Title", new Vector2(footerButtonWidth, 32))) m.Screen = GameScreen.Title;
                 ImGui.End();
 
                 // Rename popup (renders as a small modal-style window when a world is being renamed).
                 if (m.RenameWorldIndex >= 0 && m.RenameWorldIndex < count)
                 {
-                    ImGui.SetNextWindowPos(new Vector2(size.X / 2f - 140f, size.Y / 2f - 50f), ImGuiCond.Always);
-                    ImGui.SetNextWindowSize(new Vector2(280, 120), ImGuiCond.Always);
+                    float renameW = Math.Max(1f, Math.Min(280f, size.X - 24f));
+                    float renameH = Math.Max(1f, Math.Min(120f, size.Y - 24f));
+                    ImGui.SetNextWindowPos(UiLayout.Center(size, new Vector2(renameW, renameH), 12f), ImGuiCond.Always);
+                    ImGui.SetNextWindowSize(new Vector2(renameW, renameH), ImGuiCond.Always);
+                    if (!_renameBufferInit) ImGui.SetNextWindowFocus();
                     ImGui.Begin("##renameworld", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse);
                     ImGui.Text($"Rename '{m.SavedWorlds[m.RenameWorldIndex]}'");
                     if (!_renameBufferInit)
                     {
                         WriteBuffer(_renameBuffer, m.RenameTarget);
                         _renameBufferInit = true;
+                        ImGui.SetKeyboardFocusHere();
                     }
                     ImGui.InputText("New name", _renameBuffer, (uint)_renameBuffer.Length);
                     m.RenameTarget = ReadBuffer(_renameBuffer);
@@ -1408,8 +1437,10 @@ namespace Cubuild.Renderer
             }
             else if (m.Screen == GameScreen.Multiplayer)
             {
-                ImGui.SetNextWindowPos(new Vector2(size.X / 2f - 170f, size.Y / 2f - 150f), ImGuiCond.Always);
-                ImGui.SetNextWindowSize(new Vector2(340, 300), ImGuiCond.Always);
+                float multiW = Math.Max(1f, Math.Min(340f, size.X - 24f));
+                float multiH = Math.Max(1f, Math.Min(300f, size.Y - 24f));
+                ImGui.SetNextWindowPos(UiLayout.Center(size, new Vector2(multiW, multiH), 12f), ImGuiCond.Always);
+                ImGui.SetNextWindowSize(new Vector2(multiW, multiH), ImGuiCond.Always);
                 ImGui.Begin("##multiplayer", windowFlags);
                 ImGui.Text("Multiplayer");
                 ImGui.Spacing();
@@ -1423,7 +1454,8 @@ namespace Cubuild.Renderer
                 }
                 ImGui.InputText("Host port", _hostPortBuffer, (uint)_hostPortBuffer.Length);
                 m.HostPort = ReadBuffer(_hostPortBuffer);
-                if (ImGui.Button("Host Game", new Vector2(300, 34)))
+                float multiButtonWidth = Math.Max(1f, ImGui.GetContentRegionAvail().X);
+                if (ImGui.Button("Host Game", new Vector2(multiButtonWidth, 34)))
                 {
                     m.HostGameClicked = true;
                 }
@@ -1432,7 +1464,7 @@ namespace Cubuild.Renderer
                 ImGui.Spacing();
                 ImGui.InputText("Server address", _joinAddressBuffer, (uint)_joinAddressBuffer.Length);
                 m.JoinAddress = ReadBuffer(_joinAddressBuffer);
-                if (ImGui.Button("Join Game", new Vector2(300, 34)))
+                if (ImGui.Button("Join Game", new Vector2(multiButtonWidth, 34)))
                 {
                     m.JoinGameClicked = true;
                 }
@@ -1443,24 +1475,27 @@ namespace Cubuild.Renderer
                     ImGui.Spacing();
                 }
                 ImGui.Spacing();
-                if (ImGui.Button("Back", new Vector2(300, 28))) m.MultiplayerBackClicked = true;
+                if (ImGui.Button("Back", new Vector2(multiButtonWidth, 28))) m.MultiplayerBackClicked = true;
                 ImGui.End();
             }
             else if (m.Screen == GameScreen.Paused)
             {
-                ImGui.SetNextWindowPos(new Vector2(size.X / 2f - 120f, size.Y / 2f - 150f), ImGuiCond.Always);
-                ImGui.SetNextWindowSize(new Vector2(240, 260), ImGuiCond.Always);
+                float pauseW = Math.Max(1f, Math.Min(240f, size.X - 24f));
+                float pauseH = Math.Max(1f, Math.Min(260f, size.Y - 24f));
+                ImGui.SetNextWindowPos(UiLayout.Center(size, new Vector2(pauseW, pauseH), 12f), ImGuiCond.Always);
+                ImGui.SetNextWindowSize(new Vector2(pauseW, pauseH), ImGuiCond.Always);
                 ImGui.Begin("##paused", windowFlags);
                 ImGui.SetWindowFontScale(1.6f);
                 ImGui.TextColored(new Vector4(1f, 1f, 1f, 1f), "Paused");
                 ImGui.SetWindowFontScale(1f);
                 ImGui.Spacing();
                 ImGui.Spacing();
-                if (ImGui.Button("Resume", new Vector2(200, 32))) m.ResumeClicked = true;
+                float pauseButtonWidth = Math.Max(1f, ImGui.GetContentRegionAvail().X);
+                if (ImGui.Button("Resume", new Vector2(pauseButtonWidth, 32))) m.ResumeClicked = true;
                 ImGui.Spacing();
-                if (ImGui.Button("Open to LAN", new Vector2(200, 32))) m.OpenToLanClicked = true;
+                if (ImGui.Button("Open to LAN", new Vector2(pauseButtonWidth, 32))) m.OpenToLanClicked = true;
                 ImGui.Spacing();
-                if (ImGui.Button("Settings", new Vector2(200, 32)))
+                if (ImGui.Button("Settings", new Vector2(pauseButtonWidth, 32)))
                 {
                     m.Screen = GameScreen.Settings;
                     m.SettingsReturnTo = GameScreen.Paused;
@@ -1469,7 +1504,7 @@ namespace Cubuild.Renderer
                     _menuBuffersInitialized = false;
                 }
                 ImGui.Spacing();
-                if (ImGui.Button("Quit to Title", new Vector2(200, 32))) m.QuitToTitleClicked = true;
+                if (ImGui.Button("Quit to Title", new Vector2(pauseButtonWidth, 32))) m.QuitToTitleClicked = true;
                 if (!string.IsNullOrEmpty(_hud.NetStatus))
                 {
                     ImGui.Spacing();
@@ -1490,8 +1525,10 @@ namespace Cubuild.Renderer
                     _ => "You died...",
                 };
 
-                ImGui.SetNextWindowPos(new Vector2(size.X / 2f - 140f, size.Y / 2f - 90f), ImGuiCond.Always);
-                ImGui.SetNextWindowSize(new Vector2(280, 180), ImGuiCond.Always);
+                float deadW = Math.Max(1f, Math.Min(280f, size.X - 24f));
+                float deadH = Math.Max(1f, Math.Min(180f, size.Y - 24f));
+                ImGui.SetNextWindowPos(UiLayout.Center(size, new Vector2(deadW, deadH), 12f), ImGuiCond.Always);
+                ImGui.SetNextWindowSize(new Vector2(deadW, deadH), ImGuiCond.Always);
                 ImGui.Begin("##dead", windowFlags);
                 ImGui.SetWindowFontScale(2.0f);
                 ImGui.TextColored(new Vector4(0.9f, 0.25f, 0.25f, 1f), "You Died");
@@ -1500,16 +1537,16 @@ namespace Cubuild.Renderer
                 ImGui.TextColored(new Vector4(0.8f, 0.8f, 0.8f, 1f), deathMessage);
                 ImGui.Spacing();
                 ImGui.Spacing();
-                if (ImGui.Button("Respawn", new Vector2(200, 34))) m.RespawnClicked = true;
+                if (ImGui.Button("Respawn", new Vector2(Math.Max(1f, ImGui.GetContentRegionAvail().X), 34))) m.RespawnClicked = true;
                 ImGui.End();
             }
             else if (m.Screen == GameScreen.Settings)
             {
                 // Settings screen: culling mode (player choice), render distance, and mouse
                 // sensitivity. Changes set flags on the MenuState; Program applies them next tick.
-                float settingsW = Math.Max(260f, Math.Min(380f, size.X - 24f));
-                float settingsH = Math.Max(180f, Math.Min(580f, size.Y - 24f));
-                ImGui.SetNextWindowPos(new Vector2((size.X - settingsW) / 2f, (size.Y - settingsH) / 2f), ImGuiCond.Always);
+                float settingsW = Math.Max(1f, Math.Min(380f, size.X - 24f));
+                float settingsH = Math.Max(1f, Math.Min(580f, size.Y - 24f));
+                ImGui.SetNextWindowPos(UiLayout.Center(size, new Vector2(settingsW, settingsH), 12f), ImGuiCond.Always);
                 ImGui.SetNextWindowSize(new Vector2(settingsW, settingsH), ImGuiCond.Always);
                 ImGui.Begin("##settings", windowFlags & ~ImGuiWindowFlags.NoScrollbar & ~ImGuiWindowFlags.NoScrollWithMouse);
                 ImGui.SetWindowFontScale(1.6f);
@@ -1618,9 +1655,9 @@ namespace Cubuild.Renderer
 
         private void DrawCustomBlocksScreen(MenuState m, Vector2 size, ImGuiWindowFlags windowFlags)
         {
-            float winW = Math.Max(280f, Math.Min(600f, size.X - 24f));
-            float winH = Math.Max(200f, Math.Min(600f, size.Y - 24f));
-            ImGui.SetNextWindowPos(new Vector2((size.X - winW) / 2f, (size.Y - winH) / 2f), ImGuiCond.Always);
+            float winW = Math.Max(1f, Math.Min(600f, size.X - 24f));
+            float winH = Math.Max(1f, Math.Min(600f, size.Y - 24f));
+            ImGui.SetNextWindowPos(UiLayout.Center(size, new Vector2(winW, winH), 12f), ImGuiCond.Always);
             ImGui.SetNextWindowSize(new Vector2(winW, winH), ImGuiCond.Always);
             ImGui.Begin("##customblocks", windowFlags & ~ImGuiWindowFlags.NoScrollbar & ~ImGuiWindowFlags.NoScrollWithMouse);
             ImGui.SetWindowFontScale(1.35f); ImGui.Text("Custom Blocks"); ImGui.SetWindowFontScale(1f);
@@ -1688,7 +1725,7 @@ namespace Cubuild.Renderer
             const float margin = 10f;
             float winW = Math.Max(1f, size.X - margin * 2f);
             float winH = Math.Max(1f, size.Y - margin * 2f);
-            ImGui.SetNextWindowPos(new Vector2(margin, margin), ImGuiCond.Always);
+            ImGui.SetNextWindowPos(UiLayout.Snap(new Vector2(margin, margin)), ImGuiCond.Always);
             ImGui.SetNextWindowSize(new Vector2(winW, winH), ImGuiCond.Always);
             ImGuiWindowFlags editorFlags = windowFlags & ~ImGuiWindowFlags.NoScrollbar & ~ImGuiWindowFlags.NoScrollWithMouse;
             ImGui.Begin("##customblockeditor", editorFlags);
@@ -1789,15 +1826,16 @@ namespace Cubuild.Renderer
                 | ImGuiColorEditFlags.NoSidePreview | ImGuiColorEditFlags.NoSmallPreview);
             ImGui.PopItemWidth();
 
-            float maxZoom = Math.Clamp((ImGui.GetContentRegionAvail().X - 16f) / 16f, 8f, 12f);
-            float zoom = Math.Clamp(m.CustomBlockZoom, 8f, maxZoom);
+            float maxZoom = Math.Clamp(MathF.Floor((ImGui.GetContentRegionAvail().X - 16f) / 16f), 8f, 12f);
+            float zoom = Math.Clamp(MathF.Round(m.CustomBlockZoom), 8f, maxZoom);
             ImGui.SetNextItemWidth(Math.Min(220f, ImGui.GetContentRegionAvail().X));
             if (maxZoom > 8f) ImGui.SliderFloat("Cell size", ref zoom, 8f, maxZoom, "%.0f px");
             else ImGui.TextDisabled("Cell size: 8 px");
             m.CustomBlockZoom = zoom;
             ImGui.Text("Pixel grid");
-            Vector2 canvasPos = ImGui.GetCursorScreenPos();
-            float cellSize = Math.Clamp(m.CustomBlockZoom, 8f, 12f), canvasSize = cellSize * 16f;
+            Vector2 canvasPos = UiLayout.Snap(ImGui.GetCursorScreenPos());
+            float cellSize = UiLayout.Snap(Math.Clamp(m.CustomBlockZoom, 8f, 12f)), canvasSize = cellSize * 16f;
+            UiLayout.SetCursor(canvasPos);
             ImGui.InvisibleButton("##pixelcanvas", new Vector2(canvasSize, canvasSize),
                 ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
             bool hovered = ImGui.IsItemHovered();
@@ -2129,8 +2167,8 @@ namespace Cubuild.Renderer
 
         private void DrawChatCommandWindow(Vector2 displaySize)
         {
-            float width = Math.Max(220f, Math.Min(560f, displaySize.X - 32f));
-            ImGui.SetNextWindowPos(new Vector2(16f, Math.Max(16f, displaySize.Y - 142f)), ImGuiCond.Always);
+            float width = Math.Max(1f, Math.Min(560f, displaySize.X - 32f));
+            ImGui.SetNextWindowPos(UiLayout.Snap(new Vector2(16f, Math.Max(16f, displaySize.Y - 142f))), ImGuiCond.Always);
             ImGui.SetNextWindowSize(new Vector2(width, 0f), ImGuiCond.Always);
             if (_chatFocusRequested) ImGui.SetNextWindowFocus();
             ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.025f, 0.035f, 0.045f, 0.92f));
@@ -2230,9 +2268,9 @@ namespace Cubuild.Renderer
                 | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar
                 | ImGuiWindowFlags.NoScrollWithMouse;
 
-            const float winW = 360f;
-            const float winH = 120f;
-            ImGui.SetNextWindowPos(new Vector2((size.X - winW) / 2f, (size.Y - winH) / 2f), ImGuiCond.Always);
+            float winW = Math.Max(1f, Math.Min(360f, size.X - 24f));
+            float winH = Math.Max(1f, Math.Min(120f, size.Y - 24f));
+            ImGui.SetNextWindowPos(UiLayout.Center(size, new Vector2(winW, winH), 12f), ImGuiCond.Always);
             ImGui.SetNextWindowSize(new Vector2(winW, winH), ImGuiCond.Always);
             ImGui.Begin("##loading", windowFlags);
 
@@ -2256,6 +2294,7 @@ namespace Cubuild.Renderer
             var io = ImGui.GetIO();
             var displaySize = io.DisplaySize;
             var drawList = ImGui.GetForegroundDrawList();
+            PushUiTheme();
 
             // Menus (title / create world / paused) take over the whole screen; the gameplay HUD
             // below only draws while actually playing.
@@ -2264,6 +2303,7 @@ namespace Cubuild.Renderer
             if (!playing)
             {
                 DrawMenu();
+                PopUiTheme();
                 return;
             }
 
@@ -2279,13 +2319,13 @@ namespace Cubuild.Renderer
             // isometric block icon + number on top - same functionality as before, just with the
             // real frame art.
             const int hotbarSlots = 10;
-            const int hotbarScale = 3;
-            const int slotSize = 16 * hotbarScale;     // 48
-            const int slotGap = 1 * hotbarScale;        // 3
-            int totalWidth = hotbarSlots * slotSize + (hotbarSlots - 1) * slotGap; // 507
-            const int hotbarHeight = 16 * hotbarScale; // 48
-            float startX = (displaySize.X - totalWidth) / 2f;
-            float hotbarY = displaySize.Y - hotbarHeight - 16f;
+            int hotbarScale = (int)UiLayout.FitScale(displaySize, new Vector2(169f, 16f));
+            int slotSize = (int)UiLayout.Design(new Vector2(UiLayout.SlotSize), hotbarScale).X;
+            int slotGap = (int)UiLayout.Design(new Vector2(UiLayout.SlotPitch - UiLayout.SlotSize), hotbarScale).X;
+            int totalWidth = hotbarSlots * slotSize + (hotbarSlots - 1) * slotGap;
+            int hotbarHeight = slotSize;
+            float startX = UiLayout.Snap((displaySize.X - totalWidth) / 2f);
+            float hotbarY = UiLayout.Snap(displaySize.Y - hotbarHeight - 16f);
 
             bool survival = _hud.Mode == GameMode.Survival;
             uint textColor = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 1f, 1f, 1f));
@@ -2328,7 +2368,7 @@ namespace Cubuild.Renderer
                     // The 18x18 highlight box stretches over the whole slot (48px here). The selected
                     // slot gets a slightly larger box so the active choice pops out from the others.
                     const float selScale = 1.25f;
-                    float selSize = slotSize * selScale;
+                    float selSize = UiLayout.Snap(slotSize * selScale);
                     var selCenter = slotTopLeft + new Vector2(slotSize * 0.5f, slotSize * 0.5f);
                     drawList.AddImage(
                         _hotbarSelectImGuiId,
@@ -2353,9 +2393,9 @@ namespace Cubuild.Renderer
                     {
                         // The selected item grows along with its highlight ring so the active slot
                         // reads as one bigger, emphasized cube.
-                        float iconSize2 = isSelected ? slotSize * 1.16f : slotSize - iconInset * 2f;
-                        float iconX = isSelected ? slotTopLeft.X + (slotSize - iconSize2) * 0.5f : slotTopLeft.X + iconInset;
-                        float iconY = isSelected ? slotTopLeft.Y + (slotSize - iconSize2) * 0.5f + iconDrop : slotTopLeft.Y + iconInset + iconDrop;
+                        float iconSize2 = UiLayout.Snap(isSelected ? slotSize * 1.16f : slotSize - iconInset * 2f);
+                        float iconX = UiLayout.Snap(isSelected ? slotTopLeft.X + (slotSize - iconSize2) * 0.5f : slotTopLeft.X + iconInset);
+                        float iconY = UiLayout.Snap(isSelected ? slotTopLeft.Y + (slotSize - iconSize2) * 0.5f + iconDrop : slotTopLeft.Y + iconInset + iconDrop);
                         drawList.AddImage(
                             hotTex,
                             new Vector2(iconX, iconY),
@@ -2366,9 +2406,9 @@ namespace Cubuild.Renderer
                     else
                     {
                         uint iconColor = bid > 0 ? ItemRegistry.MapColorOf(bid) : 0;
-                        float iconSize2 = isSelected ? slotSize * 1.16f : slotSize - iconInset * 2f;
-                        float iconX = isSelected ? slotTopLeft.X + (slotSize - iconSize2) * 0.5f : slotTopLeft.X + iconInset;
-                        float iconY = isSelected ? slotTopLeft.Y + (slotSize - iconSize2) * 0.5f + iconDrop : slotTopLeft.Y + iconInset + iconDrop;
+                        float iconSize2 = UiLayout.Snap(isSelected ? slotSize * 1.16f : slotSize - iconInset * 2f);
+                        float iconX = UiLayout.Snap(isSelected ? slotTopLeft.X + (slotSize - iconSize2) * 0.5f : slotTopLeft.X + iconInset);
+                        float iconY = UiLayout.Snap(isSelected ? slotTopLeft.Y + (slotSize - iconSize2) * 0.5f + iconDrop : slotTopLeft.Y + iconInset + iconDrop);
                         drawList.AddRectFilled(new Vector2(iconX, iconY), new Vector2(iconX + iconSize2, iconY + iconSize2), iconColor);
                     }
                 }
@@ -2383,8 +2423,8 @@ namespace Cubuild.Renderer
                     {
                         string countText = count.ToString();
                         var textSize = ImGui.CalcTextSize(countText);
-                        drawList.AddText(
-                            new Vector2(slotTopLeft.X + slotSize - textSize.X - 3f, slotTopLeft.Y + slotSize - textSize.Y - 2f),
+                        drawList.AddText(UiLayout.Snap(
+                            new Vector2(slotTopLeft.X + slotSize - textSize.X - 3f, slotTopLeft.Y + slotSize - textSize.Y - 2f)),
                             textColor, countText);
                     }
                 }
@@ -2413,7 +2453,7 @@ namespace Cubuild.Renderer
             // only: invulnerable creative players don't need a healthbar.
             if (_healthbarImGuiId != IntPtr.Zero && survival)
             {
-                const float heartScale = 3f;
+                float heartScale = hotbarScale;
                 float heartSize = HealthbarSpriteSize * heartScale;
                 // Snap to whole pixels so the linear sampler doesn't bleed between texels.
                 float heartX = (float)Math.Floor((displaySize.X - heartSize) / 2f);
@@ -2435,7 +2475,7 @@ namespace Cubuild.Renderer
                             bob += HealthbeatAmps[i] * Math.Sin(Math.PI * u / HealthbeatBumpDur);
                         }
                     }
-                    heartY += (float)bob;
+                    heartY = UiLayout.Snap(heartY + (float)bob);
                 }
 
                 // Sprite order (reading order, skipping the blank r0c5 cell):
@@ -2745,6 +2785,7 @@ namespace Cubuild.Renderer
                     }
                 }
             }
+            PopUiTheme();
         }
 
         // Projects a world-space point to screen pixel coordinates using the current

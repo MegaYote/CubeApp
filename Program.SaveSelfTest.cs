@@ -35,6 +35,7 @@ namespace Cubuild
                 };
                 int wornPick = ItemRegistry.GetId("flint_pickaxe");
                 RunToolDurabilityInventoryChecks(wornPick);
+                RunInventoryClickChecks(wornPick);
                 RunSmelterStationChecks();
                 RunGravityRestoreChecks();
                 save.Hotbar[2] = wornPick;
@@ -384,6 +385,108 @@ namespace Cubuild
             if (drops.Count != 1 || drops[0].Damage != 29) throw new Exception("tool drop damage capture");
             world.RestoreDroppedItems(drops);
             if (world.CaptureDroppedItems()[0].Damage != 29) throw new Exception("tool drop damage restore");
+        }
+
+        private static void RunInventoryClickChecks(int toolId)
+        {
+            int stickId = ItemRegistry.GetId("stick");
+            int rawIronId = ItemRegistry.GetId("raw_iron");
+            if (stickId <= 0 || rawIronId <= 0 || ItemRegistry.WeightOf(rawIronId) <= 0)
+                throw new Exception("inventory click selftest content IDs");
+
+            using var world = new GameWorld(6543, "InventoryClickSelfTest", 1, 1) { Mode = GameMode.Survival };
+            for (int i = 0; i < GameWorld.HotbarSlots; i++)
+            {
+                world.Hotbar[i] = BlockRegistry.AirId;
+                world.HotbarCounts[i] = 0;
+                world.HotbarDamage[i] = 0;
+            }
+
+            var bag = new InventorySlot[40];
+            bag[0] = new InventorySlot { ItemId = stickId, Count = 10 };
+            bag[1] = new InventorySlot { ItemId = stickId, Count = 1 };
+            bag[2] = new InventorySlot { ItemId = toolId, Count = 1, Damage = 17 };
+            world.RestoreBag(bag);
+
+            // Right-click must pick up the last item too, and place exactly one on an empty slot.
+            world.CursorClickSlot(1, rightClick: true);
+            if (world.HeldStack != (stickId, 1) || !world.BagSlots[1].IsEmpty)
+                throw new Exception("right-click single-item pickup");
+            world.CursorClickSlot(40, rightClick: true);
+            if (world.HeldStack.HasValue || world.Hotbar[0] != stickId || world.HotbarCounts[0] != 1)
+                throw new Exception("right-click single-item placement");
+
+            // A right-click pickup of an unstackable tool preserves its individual wear value.
+            world.CursorClickSlot(2, rightClick: true);
+            if (world.HeldStack != (toolId, 1) || world.HeldDurability != 17 || !world.BagSlots[2].IsEmpty)
+                throw new Exception("right-click tool pickup durability");
+            world.CursorClickSlot(41, rightClick: true);
+            if (world.HeldStack.HasValue || world.Hotbar[1] != toolId || world.HotbarDamage[1] != 17)
+                throw new Exception("right-click tool placement durability");
+
+            // Right-click takes the rounded-up half; a second right-click places one, while a
+            // left-click places the remainder as one stack.
+            world.CursorClickSlot(0, rightClick: true);
+            if (world.HeldStack != (stickId, 5) || world.BagSlots[0].Count != 5)
+                throw new Exception("right-click half-stack pickup");
+            world.CursorClickSlot(42, rightClick: true);
+            if (world.HeldStack != (stickId, 4) || world.HotbarCounts[2] != 1)
+                throw new Exception("right-click one-item placement");
+            world.CursorClickSlot(43, rightClick: false);
+            if (world.HeldStack.HasValue || world.HotbarCounts[3] != 4)
+                throw new Exception("left-click stack placement");
+
+            // Quick move stacks into partial matching slots and then empty slots without loss.
+            for (int i = 0; i < GameWorld.HotbarSlots; i++)
+            {
+                world.Hotbar[i] = BlockRegistry.AirId;
+                world.HotbarCounts[i] = 0;
+                world.HotbarDamage[i] = 0;
+            }
+            bag = new InventorySlot[40];
+            bag[0] = new InventorySlot { ItemId = stickId, Count = 10 };
+            world.RestoreBag(bag);
+            world.Hotbar[0] = stickId;
+            world.HotbarCounts[0] = 60;
+            world.QuickMoveSlot(0);
+            if (!world.BagSlots[0].IsEmpty || world.HotbarCounts[0] != 64
+                || world.Hotbar[1] != stickId || world.HotbarCounts[1] != 6)
+                throw new Exception("quick-move partial stack transfer");
+            world.QuickMoveSlot(41);
+            if (!world.BagSlots[0].IsEmpty || world.BagSlots[1].ItemId != stickId
+                || world.BagSlots[1].Count != 6 || world.Hotbar[1] != BlockRegistry.AirId)
+                throw new Exception("quick-move reverse transfer");
+
+            // Crafting cells use the same one-item split rule as the bag.
+            world.HeldStack = null;
+            world.CraftingGrid[0] = (stickId, 1);
+            world.CraftingClickSlot(0, rightClick: true);
+            if (world.HeldStack != (stickId, 1) || world.CraftingGrid[0].ItemId != 0)
+                throw new Exception("right-click single crafting ingredient pickup");
+            if (world.TryCraft() || world.CraftingStatus != "No matching recipe.")
+                throw new Exception("crafting refusal feedback");
+            world.HeldStack = (toolId, 1);
+            world.HeldDurability = 17;
+            world.CraftingClickSlot(0, rightClick: false);
+            if (world.CraftingStatus != "Tools cannot be placed in the crafting grid."
+                || world.HeldStack?.ItemId != toolId || world.HeldDurability != 17)
+                throw new Exception("crafting tool refusal feedback");
+            world.CraftingGrid[1] = (stickId, 2);
+            world.RefundCraftingGrid();
+            if (world.CraftingGrid[1].ItemId != 0 || world.BagSlots[1].Count != 8)
+                throw new Exception("crafting grid close refund");
+
+            // The GUI dispatch wrapper also applies that rule to one-item cargo stacks.
+            var cart = new OreCartEntity(Point3D.Zero, 0f);
+            if (cart.StoreCargo(rawIronId, 1) != 1) throw new Exception("single cargo fixture");
+            world.HeldStack = null;
+            world.OreCartCursorClickSlot(cart, 0, rightClick: true);
+            if (world.HeldStack != (rawIronId, 1) || !cart.CargoSlots[0].IsEmpty)
+                throw new Exception("right-click single cargo pickup");
+            world.OreCartCursorClickSlot(cart, 0, rightClick: false);
+            if (world.HeldStack.HasValue || cart.CargoSlots[0].ItemId != rawIronId
+                || cart.CargoSlots[0].Count != 1)
+                throw new Exception("cargo cursor transfer conservation");
         }
 
         private static void RunSaveLoadTest(string savePath)
