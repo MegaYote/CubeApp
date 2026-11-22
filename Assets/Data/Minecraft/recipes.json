@@ -6,6 +6,12 @@
     // ---- Hand: primitive tools and simple wood processing (2x2) ----
     { "input": ["log", "", "", ""], "output": "planks", "count": 4, "station": "hand" },
     { "input": ["planks", "", "planks", ""], "output": "stick", "count": 4, "station": "hand" },
+    // A reliable first tool kit: wood tools are intentionally craftable before any rare drops.
+    { "input": ["planks", "planks", "stick", "stick"], "output": "wood_pickaxe", "count": 1, "station": "hand" },
+    { "input": ["planks", "stick", "planks", "stick"], "output": "wood_axe", "count": 1, "station": "hand" },
+    { "input": ["planks", "", "stick", ""], "output": "wood_shovel", "count": 1, "station": "hand" },
+    // The carpenter's bench is a first-night tool, not gated behind sealant farming.
+    { "input": ["planks", "planks", "planks", "planks"], "output": "carpenters_workbench", "count": 1, "station": "hand" },
     { "input": ["treated_planks", "treated_planks", "treated_planks", "treated_planks"], "output": "carpenters_workbench", "count": 1, "station": "hand" },
 
     // Sealant enables the existing planks -> treated_planks world interaction.

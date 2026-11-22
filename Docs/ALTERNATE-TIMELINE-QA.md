@@ -12,6 +12,14 @@ Run against the branch build only. Save data must resolve to
 - [ ] Save/reload a linked locomotive + cart + ore cart; links, speed, velocity and cargo persist.
 - [ ] Territory time/centre, attention heat, POIs, pending scheduler ticks and ground drops survive reload.
 
+## Survival opening
+
+- [ ] Fresh Survival start: punch a tree, craft logs to planks and planks to sticks in the 2x2 grid.
+- [ ] Craft the wood pickaxe/axe/shovel and carpenter's workbench by hand without needing a rare flint or sap drop.
+- [ ] Mine cobblestone, craft a stone pickaxe at the carpenter's bench, then build the kiln/forge chain.
+- [ ] Confirm flint/sap are useful optional sidegrades rather than blockers to basic progress.
+- [ ] Reach raw iron/copper, smelt it at the forge, and craft the next tool tier.
+
 ## Bluestone / shimmerrock
 
 - [ ] Right-click dark shimmerrock with bluestone: consumes exactly one crystal, sets charge 15/15, emits light.

@@ -7,9 +7,11 @@ Windows SmartScreen may warn that the app is unsigned; choose “More info” �
 ## What to test
 
 1. Start both a Creative world and a Survival world; test the survival tool/ore/station loop.
-2. In Survival, mine gravel for flint, make primitive tools, progress through the kiln/forge,
-   and check that under-tier picks do not harvest advanced ore.
-3. Try the progression ladder and stations: wood/flint/stone tools, kiln, forge, and the mason's bench.
+2. In Survival, punch a tree, craft planks and sticks in the 2x2 hand grid, then make a wood
+   pickaxe/axe/shovel and a carpenter's workbench. Flint and sap are optional early upgrades,
+   not prerequisites for your first tools.
+3. Progress through the tool/ore ladder, kiln, forge, and mason's bench; check that under-tier
+   picks do not harvest advanced ore.
 4. Try rail freight, boats, bombs and spikes. Park an ore cart within 4.5 blocks of a forge and test
    **Load Cart** / **Store Output**; save/load with a linked train.
 5. Open **Custom Blocks** from the title screen, create/place one, save, quit, and reload it.

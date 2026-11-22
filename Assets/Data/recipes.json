@@ -15,6 +15,11 @@
   // ============================================================================
 
   "recipes": [
+    // Simple hand-made wood tools keep the first minutes moving before flint/sap RNG.
+    { "input": ["planks", "planks", "stick", "stick"], "output": "wood_pickaxe", "count": 1, "station": "hand" },
+    { "input": ["planks", "stick", "planks", "stick"], "output": "wood_axe", "count": 1, "station": "hand" },
+    { "input": ["planks", "", "stick", ""], "output": "wood_shovel", "count": 1, "station": "hand" },
+    { "input": ["planks", "planks", "planks", "planks"], "output": "carpenters_workbench", "count": 1, "station": "hand" },
     // four treated planks -> 1 carpenter's workbench
     { "input": ["treated_planks", "treated_planks", "treated_planks", "treated_planks"], "output": "carpenters_workbench", "count": 1, "station": "hand" },
 
