@@ -104,7 +104,9 @@
 
     // Costly black-powder stand-ins: existing coal for the timed bomb, iron for safe spikes.
     { "input": ["coal", "coal", "coal", "coal", "sand", "coal", "coal", "coal", "coal"], "output": "bomb", "count": 1, "station": "carpenter" },
-    { "input": ["iron", "", "iron", "iron", "iron", "iron", "stick", "stick", "stick"], "output": "spikes", "count": 1, "station": "carpenter" }
+    { "input": ["iron", "", "iron", "iron", "iron", "iron", "stick", "stick", "stick"], "output": "spikes", "count": 1, "station": "carpenter" },
+    // Stitch four zombie cloth scraps into a simple white construction cloth.
+    { "input": ["cloth_scrap", "cloth_scrap", "cloth_scrap", "cloth_scrap"], "output": "whitecloth", "count": 1, "station": "hand" }
   ],
 
   // Kiln handles clay, charcoal and ceramics; forge handles all mined ore refinement.

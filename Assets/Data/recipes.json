@@ -140,7 +140,8 @@
     { "input": ["bricks", "bricks", "bricks", "bricks", "red_flower", "yellow_flower", "", "", ""], "output": "orange_bricks", "count": 4, "station": "masonry" },
     { "input": ["bricks", "bricks", "bricks", "bricks", "blue_flower", "green_mushroom", "", "", ""], "output": "cyanbrick", "count": 4, "station": "masonry" },
     { "input": ["stone", "stone", "stone", "stone", "coal", "", "", "", ""], "output": "gray_bricks", "count": 4, "station": "masonry" },
-    { "input": ["cobblestone", "quartz_shard", "cobblestone", "quartz_shard", "cobblestone", "quartz_shard", "cobblestone", "quartz_shard", ""], "output": "cobbled_quartz", "count": 4, "station": "masonry" }
+    { "input": ["cobblestone", "quartz_shard", "cobblestone", "quartz_shard", "cobblestone", "quartz_shard", "cobblestone", "quartz_shard", ""], "output": "cobbled_quartz", "count": 4, "station": "masonry" },
+    { "input": ["cloth_scrap", "cloth_scrap", "cloth_scrap", "cloth_scrap"], "output": "whitecloth", "count": 1 }
   ],
 
   // ============================================================================

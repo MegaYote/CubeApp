@@ -678,6 +678,18 @@
       "heldRotation": "0,-90,25",
       "heldTranslation": "0.070625,0.2,0.070625",
       "heldScale": 1.0
+    },
+    {
+      "id": "cloth_scrap",
+      "displayName": "Cloth Scrap",
+      "category": "misc",
+      "itemTile": "10,3",
+      "stackSize": 64,
+      "weight": 1,
+      "mapColor": "#AAA3A0",
+      "heldRotation": "0,-90,25",
+      "heldTranslation": "0.070625,0.2,0.070625",
+      "heldScale": 1.0
     }
   ]
 }
