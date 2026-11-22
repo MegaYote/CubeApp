@@ -22,15 +22,19 @@ and still play their own way.
    or system it enables. Bluestone becomes a stored-energy crystal that can connect
    stations, shimmerrock and infrastructure.
 3. **Infrastructure creates freedom.** Carts, rails, boats, workstations, storage and
-   future automation should remove friction and open routes, not just be decorative
-   recipes.
-4. **People are part of the simulation.** Steve survivors should have homes, projects,
+   automation should remove friction and open routes, not just be decorative recipes.
+4. **Factories are player-designed systems.** Machines have understandable inputs,
+   outputs, rates, capacities and power needs. Players decide how materials move between
+   them; the game should reward a clever layout, not hide production behind one magic
+   crafting block. Manual operation stays viable, while automation is an open-ended
+   engineering path.
+5. **People are part of the simulation.** Steve survivors should have homes, projects,
    needs, memory and relationships to places. They are not a wave-spawn reward or a
    scripted quest marker.
-5. **Pressure is legible and optional.** Risk should emerge from where the player goes
+6. **Pressure is legible and optional.** Risk should emerge from where the player goes
    and what they build. Preparation and engineering should offer counters; avoid fixed
    escalating wave schedules as the default survival loop.
-6. **Discovery beats checklisting.** Biomes, terrain eras, landmarks and systems should
+7. **Discovery beats checklisting.** Biomes, terrain eras, landmarks and systems should
    reward curiosity. Guidance can exist as an in-world journal, but should not turn the
    game into a mandatory quest chain.
 
@@ -79,6 +83,10 @@ multiple existing systems serve the same fantasy, while keeping each milestone p
 - Preserve linked locomotives/carts through save/load so a rail line is infrastructure,
   not a temporary ride.
 - Make kiln/forge processing compatible with transport and station workflows.
+- Turn the current cart-transfer controls into the first closed factory loop, then add
+  optional automatic loading/processing/output for a parked cart at a station.
+- Give machines readable rates, capacities, input/output compatibility, and safe failure
+  behavior (blocked output stalls without consuming resources).
 - Keep the existing manual crafting path available; automation is optional leverage.
 - Add a bluestone charge loop with shimmerrock as the first practical consumer; choose
   the storage form to fit existing metadata, lighting, and save systems.
@@ -110,6 +118,19 @@ multiple existing systems serve the same fantasy, while keeping each milestone p
 
 The roadmap can grow further. Scope is intentionally broad, but additions must connect
 to the world's existing simulation and remain independently testable.
+
+## Factory design rules
+
+- **Physical first:** carts, rails, placed machines and their ports should express the
+  flow. GUI buttons are useful controls, not the whole automation model.
+- **One block, one job:** machines should have small, composable responsibilities rather
+  than enormous all-in-one processing menus.
+- **No item loss:** full outputs, incompatible materials, interrupted power and unloaded
+  chunks pause or buffer work; they never silently delete inventory.
+- **Design space over recipe count:** add a new process only when it creates a meaningful
+  layout, logistics or power decision.
+- **Power is a system:** bluestone charge is a starting energy experiment; future power
+  should be routable, storable and visible, with a real cost to automation.
 
 ## Still parked
 
