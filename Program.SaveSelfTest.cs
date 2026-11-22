@@ -453,8 +453,8 @@ namespace Cubuild
                 || world.Hotbar[1] != stickId || world.HotbarCounts[1] != 6)
                 throw new Exception("quick-move partial stack transfer");
             world.QuickMoveSlot(41);
-            if (!world.BagSlots[0].IsEmpty || world.BagSlots[1].ItemId != stickId
-                || world.BagSlots[1].Count != 6 || world.Hotbar[1] != BlockRegistry.AirId)
+            if (world.BagSlots[0].ItemId != stickId || world.BagSlots[0].Count != 6
+                || !world.BagSlots[1].IsEmpty || world.Hotbar[1] != BlockRegistry.AirId)
                 throw new Exception("quick-move reverse transfer");
 
             // Crafting cells use the same one-item split rule as the bag.
@@ -473,7 +473,7 @@ namespace Cubuild
                 throw new Exception("crafting tool refusal feedback");
             world.CraftingGrid[1] = (stickId, 2);
             world.RefundCraftingGrid();
-            if (world.CraftingGrid[1].ItemId != 0 || world.BagSlots[1].Count != 8)
+            if (world.CraftingGrid[1].ItemId != 0 || world.BagSlots[0].Count != 8)
                 throw new Exception("crafting grid close refund");
 
             // The GUI dispatch wrapper also applies that rule to one-item cargo stacks.
