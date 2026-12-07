@@ -199,9 +199,9 @@ bool projectScenePoint(vec3 point, out vec2 uv) {
     return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
 }
 vec2 currentScreenUv() {
-    vec2 uv = gl_FragCoord.xy / vec2(textureSize(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), 0));
-    uv.y = 1.0 - uv.y;
-    return uv;
+    // gl_FragCoord is top-down and the scene textures index v=0 at the top, the same convention
+    // projectScenePoint() produces, so no vertical flip belongs here.
+    return gl_FragCoord.xy / vec2(textureSize(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), 0));
 }
 // Keep the sampling and face-selection paths straight-line: D3D11 FXC treats implicit-LOD
 // texture() calls in loops as gradient operations and can fail while trying to unroll them.
