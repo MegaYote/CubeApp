@@ -108,7 +108,7 @@ namespace Cubuild.Renderer
         private ResourceLayout? _mirrorSceneLayout;
         private Sampler? _mirrorSceneSampler;
         private DeviceBuffer? _mirrorSettingsBuffer;
-        private readonly float[] _mirrorSettings = new float[32];
+        private readonly float[] _mirrorSettings = new float[MirrorSettingsFloatCount];
         private Pipeline _highlightPipeline;
         private DeviceBuffer _highlightVertexBuffer;
         private DeviceBuffer _highlightIndexBuffer;
@@ -1605,7 +1605,7 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
                 uint alphaByte;
                 if (f.IsMirror)
                 {
-                    alphaMode = 3u; // opaque mirror material; the mirror-only pass overlays it later
+                    alphaMode = MirrorAlphaMode; // opaque mirror material; the mirror-only pass overlays it later
                     alphaByte = 255;
                 }
                 else if (alpha >= 1f)

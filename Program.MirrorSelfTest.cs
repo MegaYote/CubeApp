@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Numerics;
 using Cubuild.Renderer;
 using Veldrid;
 using Veldrid.SPIRV;
@@ -31,6 +32,14 @@ namespace Cubuild
                     || VeldridRenderer.ClampFancyMirrorFaceCount(3) != 3
                     || VeldridRenderer.ClampFancyMirrorFaceCount(12) != 3)
                     throw new Exception("fancy reflection face budget");
+                if (VeldridRenderer.MirrorSettingsFloatCount != 32
+                    || VeldridRenderer.MirrorSettingsMatrixOffset != 16
+                    || VeldridRenderer.MirrorSettingsBufferSizeBytes != 128
+                    || VeldridRenderer.PlanarMirrorSampleSize != 16
+                    || VeldridRenderer.MirrorAlphaMode != 3u
+                    || VeldridRenderer.MirrorAlphaSentinel >= -250f)
+                    throw new Exception("mirror shader/resource packing");
+                ValidateProjectionAndFaceSelection();
                 if (!string.Equals(UserDataPaths.SettingsFile,
                     Path.Combine(UserDataPaths.RootDirectory, "settings.json"), StringComparison.OrdinalIgnoreCase))
                     throw new Exception("isolated settings path");
@@ -68,7 +77,7 @@ namespace Cubuild
                     || !BlockRegistry.IsOpaque(classicMirrorId) || !BlockRegistry.IsSolid(classicMirrorId))
                     throw new Exception("Classic mirror catalog");
 
-                Console.WriteLine("PASS mirror settings/mode/cap/material/faces/save-compat");
+                Console.WriteLine("PASS mirror settings/mode/cap/material/faces/projection/resources/save-compat");
             }
             finally
             {
@@ -121,9 +130,64 @@ namespace Cubuild
                 int end = sourceFile.IndexOf("\";", start, StringComparison.Ordinal);
                 if (end < 0) throw new Exception("mirror shader source terminator");
                 string fragmentSource = sourceFile[start..end];
+                if (!fragmentSource.Contains("binding=3) uniform texture2D uMirrorFallbackScene", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("screenReflection(samplePoint, reflected)", StringComparison.Ordinal))
+                    throw new Exception("mirror SSR fallback resource binding");
                 var compiled = SpirvCompilation.CompileGlslToSpirv(fragmentSource, "main",
                     ShaderStages.Fragment, GlslCompileOptions.Default);
                 if (compiled.SpirvBytes.Length == 0) throw new Exception("mirror fragment shader compilation");
+            }
+
+            static void ValidateProjectionAndFaceSelection()
+            {
+                var projection = Matrix4x4.CreatePerspectiveFieldOfView((float)(Math.PI / 2.0), 1f, 0.1f, 100f);
+                var view = Matrix4x4.CreateLookAt(new Vector3(0f, 0f, 3f), Vector3.Zero, Vector3.UnitY);
+                var viewProjection = view * projection;
+                if (!VeldridRenderer.TryProjectMirrorUv(viewProjection, Vector3.Zero, out var centerUv)
+                    || Math.Abs(centerUv.X - 0.5f) > 1e-5f || Math.Abs(centerUv.Y - 0.5f) > 1e-5f)
+                    throw new Exception("mirror projection center");
+                if (VeldridRenderer.TryProjectMirrorUv(viewProjection, new Vector3(0f, 0f, 4f), out _)
+                    || VeldridRenderer.TryProjectMirrorUv(viewProjection, new Vector3(100f, 0f, 0f), out _))
+                    throw new Exception("mirror projection rejects behind/offscreen samples");
+
+                var cell = new Vector3(7f, 12f, -5f);
+                var normals = new[]
+                {
+                    Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY,
+                    -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ,
+                };
+                var directions = new uint[] { 1u, 2u, 3u, 4u, 5u, 6u };
+                for (int i = 0; i < normals.Length; i++)
+                {
+                    var facePoint = cell + new Vector3(0.5f) + normals[i] * 0.5f;
+                    if (!VeldridRenderer.MirrorFaceMatches(facePoint, directions[i], cell, directions[i])
+                        || VeldridRenderer.MirrorFaceMatches(facePoint, directions[i], cell, directions[i] % 6u + 1u))
+                        throw new Exception("mirror face cell/direction selection");
+                }
+
+                var meshFaces = new MeshFace[normals.Length];
+                for (int i = 0; i < normals.Length; i++)
+                {
+                    var normal = new Point3D(normals[i].X, normals[i].Y, normals[i].Z);
+                    meshFaces[i] = new MeshFace(Point3D.Zero, Point3D.Zero, Point3D.Zero, Point3D.Zero,
+                        new TextureRect(0, 0, 16, 16), normal,
+                        new Point3D(cell.X, cell.Y, cell.Z), 1f, 1, 1, 15, 0, isMirror: true);
+                }
+                var descriptors = VeldridRenderer.BuildMirrorFaceDescriptors(meshFaces);
+                if (descriptors.Length != normals.Length)
+                    throw new Exception("mirror descriptor extraction count");
+                for (int i = 0; i < descriptors.Length; i++)
+                {
+                    if (descriptors[i].FaceDirection != directions[i])
+                        throw new Exception("mirror descriptor face-direction encoding");
+                }
+
+                // vec4 options + three vec4 face records + mat4, all std140-aligned.
+                int settingsBytes = VeldridRenderer.MirrorSettingsFloatCount * sizeof(float);
+                if (settingsBytes != VeldridRenderer.MirrorSettingsBufferSizeBytes
+                    || VeldridRenderer.MirrorSettingsMatrixOffset * sizeof(float) != 64
+                    || settingsBytes - VeldridRenderer.MirrorSettingsMatrixOffset * sizeof(float) != 64)
+                    throw new Exception("mirror settings std140 layout");
             }
         }
     }

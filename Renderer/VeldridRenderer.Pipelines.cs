@@ -97,7 +97,7 @@ void main() {{
     vLightPacked = skyLight | (blockLight << 4);
     vFaceDirection = (aPack3 >> 27) & 0x7u;
     vCustomAtlas = (aPack3 >> 30) & 0x3u;
-    float alpha = mode == 0u ? float(alphaByte) / 255.0 : (mode == 1u ? -100.0 : (mode == 3u ? -300.0 : -200.0));
+    float alpha = mode == 0u ? float(alphaByte) / 255.0 : (mode == 1u ? -100.0 : (mode == {MirrorAlphaMode}u ? {MirrorAlphaSentinel.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} : -200.0));
     vColor = vec4(shade, shade, shade, alpha);
     vec3 relativePos = aPosition + vec3(aOrigin - renderOrigin.xyz);
     vWorldPos = relativePos;

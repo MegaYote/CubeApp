@@ -11,7 +11,12 @@ namespace Cubuild.Renderer
         internal const int FancyMirrorFaceBudget = 3;
         internal enum MirrorReflectionMode { BasicScreenSpace, FancyPlanar }
 
-        private const uint PlanarMirrorSampleSize = 16;
+        internal const uint PlanarMirrorSampleSize = 16;
+        internal const int MirrorSettingsFloatCount = 32;
+        internal const int MirrorSettingsMatrixOffset = 16;
+        internal const uint MirrorAlphaMode = 3u;
+        internal const float MirrorAlphaSentinel = -300f;
+        internal static uint MirrorSettingsBufferSizeBytes => (uint)(MirrorSettingsFloatCount * sizeof(float));
         private Texture? _mirrorPlanarColorTexture;
         private Texture? _mirrorPlanarDepthTexture;
         private TextureView? _mirrorPlanarView;
@@ -48,7 +53,45 @@ namespace Cubuild.Renderer
         internal static int ClampFancyMirrorFaceCount(int candidateCount) =>
             Math.Clamp(candidateCount, 0, FancyMirrorFaceBudget);
 
-        private readonly struct MirrorFaceDescriptor
+        internal static bool TryProjectMirrorUv(Matrix4x4 viewProjection, Vector3 point, out Vector2 uv)
+        {
+            var clip = Vector4.Transform(new Vector4(point, 1f), viewProjection);
+            if (!float.IsFinite(clip.X) || !float.IsFinite(clip.Y) || !float.IsFinite(clip.Z)
+                || !float.IsFinite(clip.W) || clip.W <= 0.0001f
+                || clip.X < -clip.W || clip.X > clip.W
+                || clip.Y < -clip.W || clip.Y > clip.W
+                || clip.Z < 0f || clip.Z > clip.W)
+            {
+                uv = default;
+                return false;
+            }
+
+            uv = new Vector2(clip.X / clip.W * 0.5f + 0.5f,
+                1f - (clip.Y / clip.W * 0.5f + 0.5f));
+            return float.IsFinite(uv.X) && float.IsFinite(uv.Y)
+                && uv.X >= 0f && uv.X <= 1f && uv.Y >= 0f && uv.Y <= 1f;
+        }
+
+        internal static Vector3 MirrorFaceCell(Vector3 facePoint, uint faceDirection)
+        {
+            Vector3 normal = faceDirection switch
+            {
+                1u => Vector3.UnitX,
+                2u => -Vector3.UnitX,
+                3u => Vector3.UnitY,
+                4u => -Vector3.UnitY,
+                5u => Vector3.UnitZ,
+                _ => -Vector3.UnitZ,
+            };
+            var cell = facePoint - normal * 0.5001f;
+            return new Vector3(MathF.Floor(cell.X), MathF.Floor(cell.Y), MathF.Floor(cell.Z));
+        }
+
+        internal static bool MirrorFaceMatches(Vector3 facePoint, uint faceDirection,
+            Vector3 selectedCell, uint selectedDirection) =>
+            faceDirection == selectedDirection && MirrorFaceCell(facePoint, faceDirection) == selectedCell;
+
+        internal readonly struct MirrorFaceDescriptor
         {
             public Cubuild.Point3D BlockPosition { get; }
             public Cubuild.Point3D Normal { get; }
@@ -68,7 +111,7 @@ namespace Cubuild.Renderer
         private uint[] _mirrorCullData = Array.Empty<uint>();
         private bool HasMirrorFaces => _mirrorFacesByChunk.Count != 0;
 
-        private static MirrorFaceDescriptor[] BuildMirrorFaceDescriptors(
+        internal static MirrorFaceDescriptor[] BuildMirrorFaceDescriptors(
             IReadOnlyList<Cubuild.MeshFace> faces)
         {
             int count = 0;
@@ -117,6 +160,8 @@ layout(set=3, binding=2) uniform MirrorSettings {
     vec4 fancyFaces[3]; // relative block xyz, encoded face direction
     mat4 reflectedProjView;
 };
+layout(set=3, binding=3) uniform texture2D uMirrorFallbackScene;
+layout(set=3, binding=4) uniform sampler uMirrorFallbackSampler;
 layout(location=0) out vec4 outColor;
 
 vec3 normalForFace(uint direction) {
@@ -139,13 +184,56 @@ vec3 faceVForDirection(uint direction) {
     if (direction == 4u) return vec3(0.0, 0.0, 1.0);
     return vec3(0.0, -1.0, 0.0);
 }
-vec3 screenSample(vec3 point, vec3 ray, float distanceAlongRay) {
-    vec4 clip = projView * vec4(point + ray * distanceAlongRay, 1.0);
-    if (clip.w <= 0.0001) return fogColor.rgb;
-    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+bool projectScenePoint(vec3 point, out vec2 uv) {
+    vec4 clip = projView * vec4(point, 1.0);
+    if (clip.w <= 0.0001 || clip.z < 0.0 || clip.z > clip.w
+        || any(isnan(clip)) || any(isinf(clip))) {
+        uv = vec2(0.0);
+        return false;
+    }
+    uv = clip.xy / clip.w * 0.5 + 0.5;
     uv.y = 1.0 - uv.y;
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return fogColor.rgb;
-    return texture(sampler2D(uMirrorScene, uMirrorSampler), uv).rgb;
+    return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+}
+vec2 currentScreenUv() {
+    vec2 uv = gl_FragCoord.xy / vec2(textureSize(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), 0));
+    uv.y = 1.0 - uv.y;
+    return uv;
+}
+vec3 nearbySceneFallback(vec2 centerUv) {
+    // A front-facing mirror's reflected ray can project straight back onto the mirror pixel.
+    // Pull a small cross of neighboring screen texels instead of feeding the mirror's own
+    // base-atlas color back into itself. This is the deterministic fallback for basic SSR.
+    vec2 texel = 1.0 / vec2(textureSize(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), 0));
+    vec2 offsets[4] = vec2[](vec2(0.12, 0.0), vec2(-0.12, 0.0),
+        vec2(0.0, 0.12), vec2(0.0, -0.12));
+    vec3 sum = vec3(0.0);
+    float count = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec2 uv = centerUv + offsets[i];
+        if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
+            sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
+            count += 1.0;
+        }
+    }
+    if (count > 0.0) return sum / count;
+    return texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler),
+        clamp(centerUv, texel, vec2(1.0) - texel)).rgb;
+}
+vec3 screenReflection(vec3 point, vec3 ray) {
+    vec2 currentUv = currentScreenUv();
+    vec2 texel = 1.0 / vec2(textureSize(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), 0));
+    // The projected point changes along a reflected ray except for the common head-on case.
+    // Try increasing steps, but reject the source pixel itself (it still contains the mirror's
+    // opaque material because the scene copy is intentionally taken before the mirror pass).
+    const float steps[5] = float[](1.0, 2.0, 4.0, 8.0, 16.0);
+    for (int i = 0; i < 5; i++) {
+        vec2 uv;
+        if (!projectScenePoint(point + ray * steps[i], uv)) continue;
+        if (length((uv - currentUv) / texel) <= 1.5) continue;
+        return texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
+    }
+    return nearbySceneFallback(currentUv);
 }
 void main() {
     // The main opaque pass paints the normal atlas tile first; this pass only overlays mirror faces.
@@ -182,20 +270,21 @@ void main() {
         // Project the exact 16x16 face sample through the reflected camera and use that
         // camera's low-resolution render. This is a planar reflection, not an SSR refinement.
         vec4 reflectionClip = reflectedProjView * vec4(samplePoint, 1.0);
-        if (reflectionClip.w <= 0.0001) {
-            reflectedColor = fogColor.rgb;
-        } else {
+        if (reflectionClip.w > 0.0001 && reflectionClip.z >= 0.0 && reflectionClip.z <= reflectionClip.w
+            && !any(isnan(reflectionClip)) && !any(isinf(reflectionClip))) {
             vec2 reflectionUv = reflectionClip.xy / reflectionClip.w * 0.5 + 0.5;
             reflectionUv.y = 1.0 - reflectionUv.y;
-            if (reflectionUv.x < 0.0 || reflectionUv.x > 1.0
-                || reflectionUv.y < 0.0 || reflectionUv.y > 1.0) {
-                reflectedColor = fogColor.rgb;
-            } else {
+            if (all(greaterThanEqual(reflectionUv, vec2(0.0)))
+                && all(lessThanEqual(reflectionUv, vec2(1.0)))) {
                 reflectedColor = texture(sampler2D(uMirrorScene, uMirrorSampler), reflectionUv).rgb;
+            } else {
+                reflectedColor = screenReflection(samplePoint, reflected);
             }
+        } else {
+            reflectedColor = screenReflection(samplePoint, reflected);
         }
     } else {
-        reflectedColor = screenSample(samplePoint, reflected, 6.0);
+        reflectedColor = screenReflection(samplePoint, reflected);
     }
     outColor = vec4(reflectedColor * max(vColor.rgb, vec3(0.28)), 1.0);
 }";
@@ -208,10 +297,12 @@ void main() {
             _mirrorSceneLayout = factory.CreateResourceLayout(new ResourceLayoutDescription(
                 new ResourceLayoutElementDescription("uMirrorScene", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
                 new ResourceLayoutElementDescription("uMirrorSampler", ResourceKind.Sampler, ShaderStages.Fragment),
-                new ResourceLayoutElementDescription("MirrorSettings", ResourceKind.UniformBuffer, ShaderStages.Fragment)));
+                new ResourceLayoutElementDescription("MirrorSettings", ResourceKind.UniformBuffer, ShaderStages.Fragment),
+                new ResourceLayoutElementDescription("uMirrorFallbackScene", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+                new ResourceLayoutElementDescription("uMirrorFallbackSampler", ResourceKind.Sampler, ShaderStages.Fragment)));
             _mirrorSceneSampler = factory.CreateSampler(SamplerDescription.Point);
             _mirrorSettingsBuffer = factory.CreateBuffer(new BufferDescription(
-                (uint)(_mirrorSettings.Length * sizeof(float)), BufferUsage.UniformBuffer | BufferUsage.Dynamic));
+                MirrorSettingsBufferSizeBytes, BufferUsage.UniformBuffer | BufferUsage.Dynamic));
 
             var shaderSet = new ShaderSetDescription(new[] { vertexLayout }, new[] { worldVertexShader, fragmentShader });
             _mirrorPipeline = factory.CreateGraphicsPipeline(new GraphicsPipelineDescription
@@ -263,9 +354,11 @@ void main() {
             if (_mirrorSceneLayout != null && _mirrorSceneSampler != null && _mirrorSettingsBuffer != null)
             {
                 _mirrorSceneSet = factory.CreateResourceSet(new ResourceSetDescription(
-                    _mirrorSceneLayout, _mirrorSceneView, _mirrorSceneSampler, _mirrorSettingsBuffer));
+                    _mirrorSceneLayout, _mirrorSceneView, _mirrorSceneSampler, _mirrorSettingsBuffer,
+                    _mirrorSceneView, _mirrorSceneSampler));
                 _mirrorPlanarSet = factory.CreateResourceSet(new ResourceSetDescription(
-                    _mirrorSceneLayout, _mirrorPlanarView, _mirrorSceneSampler, _mirrorSettingsBuffer));
+                    _mirrorSceneLayout, _mirrorPlanarView, _mirrorSceneSampler, _mirrorSettingsBuffer,
+                    _mirrorSceneView, _mirrorSceneSampler));
             }
             if (_blitLayout != null)
             {
@@ -466,7 +559,7 @@ void main() {
             _mirrorSettings[5] = (float)(face.BlockPosition.Y - _renderOriginY);
             _mirrorSettings[6] = (float)(face.BlockPosition.Z - _renderOriginZ);
             _mirrorSettings[7] = face.FaceDirection;
-            CopyMatrixToSettings(reflectedViewProjection, _mirrorSettings, 16);
+            CopyMatrixToSettings(reflectedViewProjection, _mirrorSettings, MirrorSettingsMatrixOffset);
             commandList.UpdateBuffer(_mirrorSettingsBuffer!, 0, _mirrorSettings);
         }
 
@@ -524,7 +617,8 @@ void main() {
             projectionColumn.M34 = scaledPlane.W;
             var obliqueProjection = Matrix4x4.Transpose(projectionColumn);
             var viewProjection = view * obliqueProjection;
-            var cropBounds = GetMirrorFaceCropBounds(face, planePoint, normal, viewProjection);
+            if (!TryGetMirrorFaceCropBounds(face, planePoint, normal, viewProjection, out var cropBounds))
+                return null;
             var crop = CreateMirrorCropMatrix(cropBounds);
             viewProjection *= crop;
             var skyView = view;
@@ -540,8 +634,8 @@ void main() {
                 viewProjection, skyViewProjection, cropBounds);
         }
 
-        private static Vector4 GetMirrorFaceCropBounds(MirrorFaceDescriptor face, Vector3 planePoint,
-            Vector3 normal, Matrix4x4 viewProjection)
+        private static bool TryGetMirrorFaceCropBounds(MirrorFaceDescriptor face, Vector3 planePoint,
+            Vector3 normal, Matrix4x4 viewProjection, out Vector4 bounds)
         {
             GetMirrorFaceAxes(face.FaceDirection, out var uAxis, out var vAxis);
             float minX = float.PositiveInfinity, minY = float.PositiveInfinity;
@@ -552,14 +646,28 @@ void main() {
                 float v = (corner & 2) == 0 ? -0.5f : 0.5f;
                 var point = planePoint + uAxis * u + vAxis * v + normal * 0.001f;
                 var clip = Vector4.Transform(new Vector4(point, 1f), viewProjection);
-                if (clip.W <= 1e-4f) return new Vector4(-1f, -1f, 1f, 1f);
+                if (!float.IsFinite(clip.X) || !float.IsFinite(clip.Y)
+                    || !float.IsFinite(clip.W) || clip.W <= 1e-4f)
+                {
+                    bounds = default;
+                    return false;
+                }
                 float x = clip.X / clip.W, y = clip.Y / clip.W;
+                if (!float.IsFinite(x) || !float.IsFinite(y))
+                {
+                    bounds = default;
+                    return false;
+                }
                 minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
                 minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
             }
             if (maxX - minX < 1e-4f || maxY - minY < 1e-4f)
-                return new Vector4(-1f, -1f, 1f, 1f);
-            return new Vector4(minX, minY, maxX, maxY);
+            {
+                bounds = default;
+                return false;
+            }
+            bounds = new Vector4(minX, minY, maxX, maxY);
+            return true;
         }
 
         private static Matrix4x4 CreateMirrorCropMatrix(Vector4 bounds)
@@ -647,13 +755,11 @@ void main() {
                         + (float)face.Normal.Y * toCameraY + (float)face.Normal.Z * toCameraZ;
                     if (facing <= 0f) continue;
 
-                    var local = new Vector4(
+                    var local = new Vector3(
                         (float)(centerX - _renderOriginX),
                         (float)(centerY - _renderOriginY),
-                        (float)(centerZ - _renderOriginZ), 1f);
-                    var clip = Vector4.Transform(local, viewProjection);
-                    if (clip.W <= 0.001f || Math.Abs(clip.X) > clip.W
-                        || Math.Abs(clip.Y) > clip.W || clip.Z < 0f || clip.Z > clip.W) continue;
+                        (float)(centerZ - _renderOriginZ));
+                    if (!TryProjectMirrorUv(viewProjection, local, out _)) continue;
 
                     float distanceSquared = toCameraX * toCameraX + toCameraY * toCameraY + toCameraZ * toCameraZ;
                     AddFancyMirrorCandidate(face, distanceSquared);
