@@ -66,6 +66,8 @@ namespace Cubuild.Renderer
             // Full blocks of a mined metal read alongside the ores they come from.
             if (n == "copper" || n == "iron" || n == "gold" || n == "diamond") return "Ores";
             if (n.EndsWith("ore")) return "Ores";
+            // Reflective mirror faces belong with the translucent/reflective glass family.
+            if (n == "mirror") return "Glass";
             if (BlockRegistry.IsGlass(id)) return "Glass";
             if (BlockRegistry.IsCross(id)) return "Decorations";
             // Wood covers plain logs, the treated plank variants, and every rottingwood stage.
