@@ -322,7 +322,6 @@ namespace Cubuild
         {
             try
             {
-                PreloadNativeLibraries();
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--profile-selftest") >= 0)
                 {
                     string report = UserDataPaths.RunSelfCheck();
@@ -350,6 +349,7 @@ namespace Cubuild
                     RunSaveLoadTest(Environment.GetCommandLineArgs()[loadtestIndex + 1]);
                     return;
                 }
+                PreloadNativeLibraries();
                 using var app = new Program();
                 app.Run();
             }

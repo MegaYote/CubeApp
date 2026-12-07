@@ -131,11 +131,27 @@ namespace Cubuild
                 if (end < 0) throw new Exception("mirror shader source terminator");
                 string fragmentSource = sourceFile[start..end];
                 if (!fragmentSource.Contains("binding=3) uniform texture2D uMirrorFallbackScene", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("screenReflection(samplePoint, reflected)", StringComparison.Ordinal))
-                    throw new Exception("mirror SSR fallback resource binding");
+                    || !fragmentSource.Contains("screenReflection(samplePoint, reflected)", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("floor(uv * 16.0)", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("reflectedProjView * vec4(samplePoint, 1.0)", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("selectedCount > 2", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("tryScreenReflection(point, ray, 16.0", StringComparison.Ordinal)
+                    || fragmentSource.Contains("for (", StringComparison.Ordinal)
+                    || fragmentSource.Contains("for(", StringComparison.Ordinal))
+                    throw new Exception("mirror SSR/planar/fallback shader contract");
                 var compiled = SpirvCompilation.CompileGlslToSpirv(fragmentSource, "main",
                     ShaderStages.Fragment, GlslCompileOptions.Default);
                 if (compiled.SpirvBytes.Length == 0) throw new Exception("mirror fragment shader compilation");
+
+                if (!GraphicsDevice.IsBackendSupported(GraphicsBackend.Direct3D11))
+                    throw new Exception("D3D11 mirror shader selftest requires a supported Direct3D 11 device");
+                var options = new GraphicsDeviceOptions(false, PixelFormat.D24_UNorm_S8_UInt, false,
+                    ResourceBindingModel.Improved, true, true);
+                // No swapchain/window is created; shader creation runs the actual D3D11 HLSL compiler.
+                using var graphicsDevice = GraphicsDevice.CreateD3D11(options);
+                using var d3dShader = graphicsDevice.ResourceFactory.CreateFromSpirv(
+                    new ShaderDescription(ShaderStages.Fragment, compiled.SpirvBytes, "main"));
+                Console.WriteLine("PASS headless D3D11 mirror fragment shader compilation");
             }
 
             static void ValidateProjectionAndFaceSelection()

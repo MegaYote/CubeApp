@@ -13,6 +13,11 @@ namespace Cubuild
             string resultPath = Path.Combine(
                 Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory,
                 "save_selftest_result.txt");
+            string dataDirectory = Path.Combine(Path.GetTempPath(),
+                "cubuild-save-selftest-data-" + Guid.NewGuid().ToString("N"));
+            string? previousDataDirectory = CustomBlockStore.DataDirectoryOverride;
+            Directory.CreateDirectory(dataDirectory);
+            CustomBlockStore.DataDirectoryOverride = dataDirectory;
 
             try
             {
@@ -131,7 +136,7 @@ namespace Cubuild
                     StevePlannerStatePresent = true,
                 });
 
-                string path = Path.Combine(Path.GetTempPath(), "cubuild_save_selftest.cubuild");
+                string path = Path.Combine(dataDirectory, "save.cubuild");
                 save.Save(path);
                 var loaded = WorldSave.Load(path);
                 if (loaded == null)
@@ -203,6 +208,15 @@ namespace Cubuild
             catch (Exception ex)
             {
                 try { File.WriteAllText(resultPath, "FAIL\n" + ex); } catch { }
+            }
+            finally
+            {
+                CustomBlockStore.DataDirectoryOverride = previousDataDirectory;
+                try
+                {
+                    if (Directory.Exists(dataDirectory)) Directory.Delete(dataDirectory, true);
+                }
+                catch { }
             }
         }
 

@@ -200,25 +200,46 @@ vec2 currentScreenUv() {
     uv.y = 1.0 - uv.y;
     return uv;
 }
+// Keep the sampling and face-selection paths straight-line: D3D11 FXC treats implicit-LOD
+// texture() calls in loops as gradient operations and can fail while trying to unroll them.
 vec3 nearbySceneFallback(vec2 centerUv) {
     // A front-facing mirror's reflected ray can project straight back onto the mirror pixel.
     // Pull a small cross of neighboring screen texels instead of feeding the mirror's own
     // base-atlas color back into itself. This is the deterministic fallback for basic SSR.
     vec2 texel = 1.0 / vec2(textureSize(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), 0));
-    vec2 offsets[4] = vec2[](vec2(0.12, 0.0), vec2(-0.12, 0.0),
-        vec2(0.0, 0.12), vec2(0.0, -0.12));
     vec3 sum = vec3(0.0);
     float count = 0.0;
-    for (int i = 0; i < 4; i++) {
-        vec2 uv = centerUv + offsets[i];
-        if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
-            sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
-            count += 1.0;
-        }
+    vec2 uv = centerUv + vec2(0.12, 0.0);
+    if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
+        sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
+        count += 1.0;
+    }
+    uv = centerUv + vec2(-0.12, 0.0);
+    if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
+        sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
+        count += 1.0;
+    }
+    uv = centerUv + vec2(0.0, 0.12);
+    if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
+        sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
+        count += 1.0;
+    }
+    uv = centerUv + vec2(0.0, -0.12);
+    if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
+        sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
+        count += 1.0;
     }
     if (count > 0.0) return sum / count;
     return texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler),
         clamp(centerUv, texel, vec2(1.0) - texel)).rgb;
+}
+bool tryScreenReflection(vec3 point, vec3 ray, float distance, vec2 currentUv, vec2 texel,
+    out vec3 reflectedColor) {
+    vec2 uv;
+    if (!projectScenePoint(point + ray * distance, uv)) return false;
+    if (length((uv - currentUv) / texel) <= 1.5) return false;
+    reflectedColor = texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
+    return true;
 }
 vec3 screenReflection(vec3 point, vec3 ray) {
     vec2 currentUv = currentScreenUv();
@@ -226,14 +247,17 @@ vec3 screenReflection(vec3 point, vec3 ray) {
     // The projected point changes along a reflected ray except for the common head-on case.
     // Try increasing steps, but reject the source pixel itself (it still contains the mirror's
     // opaque material because the scene copy is intentionally taken before the mirror pass).
-    const float steps[5] = float[](1.0, 2.0, 4.0, 8.0, 16.0);
-    for (int i = 0; i < 5; i++) {
-        vec2 uv;
-        if (!projectScenePoint(point + ray * steps[i], uv)) continue;
-        if (length((uv - currentUv) / texel) <= 1.5) continue;
-        return texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
-    }
+    vec3 reflectedColor;
+    if (tryScreenReflection(point, ray, 1.0, currentUv, texel, reflectedColor)) return reflectedColor;
+    if (tryScreenReflection(point, ray, 2.0, currentUv, texel, reflectedColor)) return reflectedColor;
+    if (tryScreenReflection(point, ray, 4.0, currentUv, texel, reflectedColor)) return reflectedColor;
+    if (tryScreenReflection(point, ray, 8.0, currentUv, texel, reflectedColor)) return reflectedColor;
+    if (tryScreenReflection(point, ray, 16.0, currentUv, texel, reflectedColor)) return reflectedColor;
     return nearbySceneFallback(currentUv);
+}
+bool matchesFancyFace(ivec3 cell, uint faceDirection, vec4 selectedFace) {
+    return all(equal(cell, ivec3(round(selectedFace.xyz))))
+        && int(round(selectedFace.w)) == int(faceDirection);
 }
 void main() {
     // The main opaque pass paints the normal atlas tile first; this pass only overlays mirror faces.
@@ -255,13 +279,9 @@ void main() {
     if (mirrorOptions.x > 0.5) {
         ivec3 cell = ivec3(floor(vWorldPos - normal * 0.5001));
         int selectedCount = clamp(int(mirrorOptions.y + 0.5), 0, 3);
-        for (int i = 0; i < selectedCount; i++) {
-            if (all(equal(cell, ivec3(round(fancyFaces[i].xyz))))
-                && int(round(fancyFaces[i].w)) == int(vFaceDirection)) {
-                fancyFace = true;
-                break;
-            }
-        }
+        fancyFace = (selectedCount > 0 && matchesFancyFace(cell, vFaceDirection, fancyFaces[0]))
+            || (selectedCount > 1 && matchesFancyFace(cell, vFaceDirection, fancyFaces[1]))
+            || (selectedCount > 2 && matchesFancyFace(cell, vFaceDirection, fancyFaces[2]));
     }
 
     if (mirrorOptions.z > 0.5 && !fancyFace) discard;
