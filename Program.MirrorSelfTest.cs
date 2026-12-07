@@ -21,6 +21,16 @@ namespace Cubuild
                 defaults.Save(settingsPath);
                 var loaded = AlternateTimelineSettings.Load(settingsPath);
                 if (!loaded.FancyReflections) throw new Exception("settings round-trip");
+                if (VeldridRenderer.GetMirrorReflectionMode(false)
+                    != VeldridRenderer.MirrorReflectionMode.BasicScreenSpace
+                    || VeldridRenderer.GetMirrorReflectionMode(loaded.FancyReflections)
+                    != VeldridRenderer.MirrorReflectionMode.FancyPlanar)
+                    throw new Exception("reflection setting mode selection");
+                if (VeldridRenderer.ClampFancyMirrorFaceCount(0) != 0
+                    || VeldridRenderer.ClampFancyMirrorFaceCount(1) != 1
+                    || VeldridRenderer.ClampFancyMirrorFaceCount(3) != 3
+                    || VeldridRenderer.ClampFancyMirrorFaceCount(12) != 3)
+                    throw new Exception("fancy reflection face budget");
                 if (!string.Equals(UserDataPaths.SettingsFile,
                     Path.Combine(UserDataPaths.RootDirectory, "settings.json"), StringComparison.OrdinalIgnoreCase))
                     throw new Exception("isolated settings path");
@@ -58,7 +68,7 @@ namespace Cubuild
                     || !BlockRegistry.IsOpaque(classicMirrorId) || !BlockRegistry.IsSolid(classicMirrorId))
                     throw new Exception("Classic mirror catalog");
 
-                Console.WriteLine("PASS mirror settings/material/faces/save-compat");
+                Console.WriteLine("PASS mirror settings/mode/cap/material/faces/save-compat");
             }
             finally
             {

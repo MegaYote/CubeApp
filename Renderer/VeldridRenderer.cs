@@ -108,7 +108,7 @@ namespace Cubuild.Renderer
         private ResourceLayout? _mirrorSceneLayout;
         private Sampler? _mirrorSceneSampler;
         private DeviceBuffer? _mirrorSettingsBuffer;
-        private readonly float[] _mirrorSettings = new float[16];
+        private readonly float[] _mirrorSettings = new float[32];
         private Pipeline _highlightPipeline;
         private DeviceBuffer _highlightVertexBuffer;
         private DeviceBuffer _highlightIndexBuffer;

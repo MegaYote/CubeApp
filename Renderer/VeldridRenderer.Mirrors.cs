@@ -8,7 +8,45 @@ namespace Cubuild.Renderer
 {
     public sealed partial class VeldridRenderer
     {
-        private const int FancyMirrorFaceBudget = 3;
+        internal const int FancyMirrorFaceBudget = 3;
+        internal enum MirrorReflectionMode { BasicScreenSpace, FancyPlanar }
+
+        private const uint PlanarMirrorSampleSize = 16;
+        private Texture? _mirrorPlanarColorTexture;
+        private Texture? _mirrorPlanarDepthTexture;
+        private TextureView? _mirrorPlanarView;
+        private Framebuffer? _mirrorPlanarFramebuffer;
+        private ResourceSet? _mirrorPlanarSet;
+        private ResourceSet? _activeMirrorTextureSet;
+
+        private readonly struct ReflectedCamera
+        {
+            public Vector3 Position { get; }
+            public Vector3 Forward { get; }
+            public Vector3 Right { get; }
+            public Vector3 Up { get; }
+            public Matrix4x4 ViewProjection { get; }
+            public Matrix4x4 SkyViewProjection { get; }
+            public Vector4 CropBounds { get; }
+
+            public ReflectedCamera(Vector3 position, Vector3 forward, Vector3 right, Vector3 up,
+                Matrix4x4 viewProjection, Matrix4x4 skyViewProjection, Vector4 cropBounds)
+            {
+                Position = position;
+                Forward = forward;
+                Right = right;
+                Up = up;
+                ViewProjection = viewProjection;
+                SkyViewProjection = skyViewProjection;
+                CropBounds = cropBounds;
+            }
+        }
+
+        internal static MirrorReflectionMode GetMirrorReflectionMode(bool fancyReflections) =>
+            fancyReflections ? MirrorReflectionMode.FancyPlanar : MirrorReflectionMode.BasicScreenSpace;
+
+        internal static int ClampFancyMirrorFaceCount(int candidateCount) =>
+            Math.Clamp(candidateCount, 0, FancyMirrorFaceBudget);
 
         private readonly struct MirrorFaceDescriptor
         {
@@ -75,8 +113,9 @@ layout(set=2, binding=0) uniform FogParams {
 layout(set=3, binding=0) uniform texture2D uMirrorScene;
 layout(set=3, binding=1) uniform sampler uMirrorSampler;
 layout(set=3, binding=2) uniform MirrorSettings {
-    vec4 mirrorOptions; // x = fancy mode, y = selected fancy face count
+    vec4 mirrorOptions; // x = planar reflection, y = face count, z = only selected face
     vec4 fancyFaces[3]; // relative block xyz, encoded face direction
+    mat4 reflectedProjView;
 };
 layout(location=0) out vec4 outColor;
 
@@ -137,13 +176,26 @@ void main() {
         }
     }
 
-    vec3 reflectedColor = screenSample(samplePoint, reflected, 6.0);
+    if (mirrorOptions.z > 0.5 && !fancyFace) discard;
+    vec3 reflectedColor;
     if (fancyFace) {
-        // A capped, three-face multi-tap refinement stands in for the future planar-camera pass.
-        // Every other visible face stays on the one-sample path; out-of-screen taps fail to fog.
-        vec3 nearTap = screenSample(samplePoint, reflected, 3.0);
-        vec3 farTap = screenSample(samplePoint, reflected, 11.0);
-        reflectedColor = (nearTap + reflectedColor * 2.0 + farTap) * 0.25;
+        // Project the exact 16x16 face sample through the reflected camera and use that
+        // camera's low-resolution render. This is a planar reflection, not an SSR refinement.
+        vec4 reflectionClip = reflectedProjView * vec4(samplePoint, 1.0);
+        if (reflectionClip.w <= 0.0001) {
+            reflectedColor = fogColor.rgb;
+        } else {
+            vec2 reflectionUv = reflectionClip.xy / reflectionClip.w * 0.5 + 0.5;
+            reflectionUv.y = 1.0 - reflectionUv.y;
+            if (reflectionUv.x < 0.0 || reflectionUv.x > 1.0
+                || reflectionUv.y < 0.0 || reflectionUv.y > 1.0) {
+                reflectedColor = fogColor.rgb;
+            } else {
+                reflectedColor = texture(sampler2D(uMirrorScene, uMirrorSampler), reflectionUv).rgb;
+            }
+        }
+    } else {
+        reflectedColor = screenSample(samplePoint, reflected, 6.0);
     }
     outColor = vec4(reflectedColor * max(vColor.rgb, vec3(0.28)), 1.0);
 }";
@@ -180,13 +232,22 @@ void main() {
         {
             if (_mirrorTargetWidth == width && _mirrorTargetHeight == height
                 && _mirrorTargetFormat == colorFormat && _mirrorSceneTexture != null
-                && (scaled || _mirrorWorldFramebuffer != null)) return;
+                && (scaled || _mirrorWorldFramebuffer != null)
+                && _mirrorPlanarFramebuffer != null && _mirrorPlanarSet != null) return;
 
             DisposeMirrorTargets();
             var factory = _gd.ResourceFactory;
             _mirrorSceneTexture = factory.CreateTexture(TextureDescription.Texture2D(width, height, 1, 1,
                 colorFormat, TextureUsage.Sampled));
             _mirrorSceneView = factory.CreateTextureView(_mirrorSceneTexture);
+            _mirrorPlanarColorTexture = factory.CreateTexture(TextureDescription.Texture2D(
+                PlanarMirrorSampleSize, PlanarMirrorSampleSize, 1, 1, colorFormat,
+                TextureUsage.RenderTarget | TextureUsage.Sampled));
+            _mirrorPlanarDepthTexture = factory.CreateTexture(TextureDescription.Texture2D(
+                PlanarMirrorSampleSize, PlanarMirrorSampleSize, 1, 1, depthFormat, TextureUsage.DepthStencil));
+            _mirrorPlanarView = factory.CreateTextureView(_mirrorPlanarColorTexture);
+            _mirrorPlanarFramebuffer = factory.CreateFramebuffer(new FramebufferDescription(
+                _mirrorPlanarDepthTexture, _mirrorPlanarColorTexture));
             if (!scaled)
             {
                 _mirrorWorldColorTexture = factory.CreateTexture(TextureDescription.Texture2D(width, height, 1, 1,
@@ -203,6 +264,8 @@ void main() {
             {
                 _mirrorSceneSet = factory.CreateResourceSet(new ResourceSetDescription(
                     _mirrorSceneLayout, _mirrorSceneView, _mirrorSceneSampler, _mirrorSettingsBuffer));
+                _mirrorPlanarSet = factory.CreateResourceSet(new ResourceSetDescription(
+                    _mirrorSceneLayout, _mirrorPlanarView, _mirrorSceneSampler, _mirrorSettingsBuffer));
             }
             if (_blitLayout != null)
             {
@@ -216,6 +279,16 @@ void main() {
         {
             _mirrorSceneSet?.Dispose();
             _mirrorSceneSet = null;
+            _mirrorPlanarSet?.Dispose();
+            _mirrorPlanarSet = null;
+            _mirrorPlanarFramebuffer?.Dispose();
+            _mirrorPlanarFramebuffer = null;
+            _mirrorPlanarView?.Dispose();
+            _mirrorPlanarView = null;
+            _mirrorPlanarDepthTexture?.Dispose();
+            _mirrorPlanarDepthTexture = null;
+            _mirrorPlanarColorTexture?.Dispose();
+            _mirrorPlanarColorTexture = null;
             _mirrorBlitResourceSet?.Dispose();
             _mirrorBlitResourceSet = null;
             _mirrorSceneView?.Dispose();
@@ -230,6 +303,7 @@ void main() {
             _mirrorWorldColorTexture = null;
             _mirrorTargetWidth = 0;
             _mirrorTargetHeight = 0;
+            _activeMirrorTextureSet = null;
         }
 
         private void DrawMirrorReflections(CommandList commandList, bool scaled)
@@ -245,12 +319,297 @@ void main() {
                 if (_mirrorFacesByChunk.ContainsKey(draw.Coord)) _mirrorDrawCommands.Add(draw);
             if (_mirrorDrawCommands.Count == 0) return;
 
+            UpdateMirrorCandidates();
+
             // This copy is captured before any mirror overlay, so mirrors never sample one another.
             commandList.CopyTexture(source, _mirrorSceneTexture);
-            UpdateMirrorSettings();
-            _gd.UpdateBuffer(_mirrorSettingsBuffer!, 0, _mirrorSettings);
+            Array.Clear(_mirrorSettings);
+            commandList.UpdateBuffer(_mirrorSettingsBuffer!, 0, _mirrorSettings);
+            _activeMirrorTextureSet = _mirrorSceneSet;
+            commandList.SetFramebuffer(scaled ? _scaleFramebuffer! : _mirrorWorldFramebuffer!);
+            commandList.SetFullViewport(0);
             DrawWorldPass(commandList, _mirrorDrawCommands, _indirectScratch, _mirrorPipeline, ref _mirrorCullData);
+
+            int selectedFaceCount = ClampFancyMirrorFaceCount(_mirrorCandidates.Count);
+            if (GetMirrorReflectionMode(_hud.FancyReflections) != MirrorReflectionMode.FancyPlanar
+                || selectedFaceCount == 0 || _mirrorPlanarFramebuffer == null || _mirrorPlanarSet == null
+                || !_viewProjection.HasValue)
+                return;
+
+            var originalViewProjection = _viewProjection.Value;
+            var originalRenderCameraPosition = _renderCameraPosition;
+            var originalSkyForward = _skyCameraForward;
+            var originalSkyRight = _skyCameraRight;
+            var originalSkyUp = _skyCameraUp;
+            var originalFog = (float[])_fogParams.Clone();
+            var originalSkyMatrix = BuildSkyViewProjection(originalViewProjection);
+
+            for (int i = 0; i < selectedFaceCount; i++)
+            {
+                var candidate = _mirrorCandidates[i].Face;
+                _renderCameraPosition = originalRenderCameraPosition;
+                var camera = BuildReflectedCamera(candidate, originalViewProjection);
+                if (!camera.HasValue) continue;
+
+                commandList.SetFramebuffer(_mirrorPlanarFramebuffer);
+                commandList.SetFullViewport(0);
+                commandList.ClearColorTarget(0, new RgbaFloat(_fogParams[0], _fogParams[1], _fogParams[2], 1f));
+                commandList.ClearDepthStencil(1f);
+
+                SetMirrorCameraUniforms(commandList, camera.Value.ViewProjection, camera.Value.Position,
+                    camera.Value.Forward, camera.Value.Right, camera.Value.Up, camera.Value.SkyViewProjection);
+                DrawMirrorCameraScene(commandList, camera.Value.CropBounds);
+
+                Array.Copy(originalFog, _fogParams, _fogParams.Length);
+                SetMirrorCameraUniforms(commandList, originalViewProjection, originalRenderCameraPosition,
+                    originalSkyForward, originalSkyRight, originalSkyUp, originalSkyMatrix);
+                commandList.SetFramebuffer(scaled ? _scaleFramebuffer! : _mirrorWorldFramebuffer!);
+                commandList.SetFullViewport(0);
+                WriteMirrorSettings(commandList, candidate, camera.Value.ViewProjection, true);
+                _activeMirrorTextureSet = _mirrorPlanarSet;
+                DrawWorldPass(commandList, _mirrorDrawCommands, _indirectScratch, _mirrorPipeline, ref _mirrorCullData);
+            }
+
+            // Camera uniforms and culling state are restored before each screen-space composite.
+            _activeMirrorTextureSet = _mirrorSceneSet;
         }
+
+        private void DrawMirrorCameraScene(CommandList commandList, Vector4 cropBounds)
+        {
+            // Deliberately render only the scene passes here. This method never calls the mirror
+            // compositor, so mirror surfaces in the reflected view stay ordinary base material.
+            RecordMirrorSky(commandList, cropBounds);
+            DrawWorldPass(commandList, _drawCommands, _indirectScratch, _pipeline, ref _opaqueCullData);
+            if (_cutoutDrawCommands.Count > 0)
+                DrawWorldPass(commandList, _cutoutDrawCommands, _cutoutIndirectScratch, _cutoutPipeline, ref _cutoutCullData);
+            if (_glassDrawCommands.Count > 0)
+                DrawWorldPass(commandList, _glassDrawCommands, _glassIndirectScratch, _glassPipeline, ref _glassCullData);
+
+            // These are world-space scene geometry and use the same reflected projection uniform.
+            DrawFallingBlocks(commandList);
+            DrawItemDrops(commandList);
+            DrawDucks(commandList);
+            DrawPlayers(commandList);
+            DrawModelMobs(commandList);
+
+            if (_transparentNonTopDrawCommands.Count > 0)
+                DrawWorldPass(commandList, _transparentNonTopDrawCommands, _transparentNonTopIndirectScratch,
+                    _transparentPipeline, ref _transparentNonTopCullData);
+            if (_transparentTopDrawCommands.Count > 0)
+                DrawWorldPass(commandList, _transparentTopDrawCommands, _transparentTopIndirectScratch,
+                    _transparentPipeline, ref _transparentTopCullData);
+            if (_glassDrawCommands.Count > 0)
+                DrawWorldPass(commandList, _glassDrawCommands, _glassIndirectScratch,
+                    _translucentPipeline, ref _glassCullData);
+        }
+
+        private void RecordMirrorSky(CommandList commandList, Vector4 cropBounds)
+        {
+            if (_skyPipeline == null || _skyFogSet == null) return;
+            float aspect = (float)_sc.Framebuffer.Width / _sc.Framebuffer.Height;
+            var v = _skyVertexScratch;
+            float left = cropBounds.X, bottom = cropBounds.Y, right = cropBounds.Z, top = cropBounds.W;
+            SetSkyVertex(v, 0, -1f, -1f, BuildSkyRay(left, bottom, aspect));
+            SetSkyVertex(v, 1, 1f, -1f, BuildSkyRay(right, bottom, aspect));
+            SetSkyVertex(v, 2, 1f, 1f, BuildSkyRay(right, top, aspect));
+            SetSkyVertex(v, 3, -1f, 1f, BuildSkyRay(left, top, aspect));
+            commandList.UpdateBuffer(_skyVertexBuffer, 0, v);
+            commandList.SetPipeline(_skyPipeline);
+            commandList.SetGraphicsResourceSet(0, _skyFogSet);
+            commandList.SetVertexBuffer(0, _skyVertexBuffer);
+            commandList.SetIndexBuffer(_skyIndexBuffer, IndexFormat.UInt16);
+            commandList.DrawIndexed(6, 1, 0, 0, 0);
+            DrawStars(commandList);
+            DrawGalaxies(commandList);
+            DrawCelestialBodies(commandList);
+        }
+
+        private void SetMirrorCameraUniforms(CommandList commandList, Matrix4x4 viewProjection,
+            Vector3 position, Vector3 forward, Vector3 right, Vector3 up, Matrix4x4 skyViewProjection)
+        {
+            _viewProjection = viewProjection;
+            _renderCameraPosition = position;
+            _skyCameraForward = forward;
+            _skyCameraRight = right;
+            _skyCameraUp = up;
+            _fogParams[8] = position.X;
+            _fogParams[9] = position.Y;
+            _fogParams[10] = position.Z;
+            commandList.UpdateBuffer(_fogBuffer, 0, _fogParams);
+            WriteProjectionView(commandList, viewProjection);
+            if (_skyMatrixBuffer != null)
+                commandList.UpdateBuffer(_skyMatrixBuffer, 0, ref skyViewProjection);
+            ExtractFrustumPlanes(viewProjection);
+        }
+
+        private void WriteProjectionView(CommandList commandList, Matrix4x4 viewProjection)
+        {
+            var projectionView = new ProjectionViewUniform
+            {
+                ProjectionView = viewProjection,
+                OriginX = _renderOriginX,
+                OriginY = _renderOriginY,
+                OriginZ = _renderOriginZ,
+                Padding = 0,
+            };
+            commandList.UpdateBuffer(_projViewBuffer, 0, ref projectionView);
+        }
+
+        private void WriteMirrorSettings(CommandList commandList, MirrorFaceDescriptor face,
+            Matrix4x4 reflectedViewProjection, bool onlySelectedFace)
+        {
+            Array.Clear(_mirrorSettings);
+            _mirrorSettings[0] = 1f;
+            _mirrorSettings[1] = 1f;
+            _mirrorSettings[2] = onlySelectedFace ? 1f : 0f;
+            _mirrorSettings[4] = (float)(face.BlockPosition.X - _renderOriginX);
+            _mirrorSettings[5] = (float)(face.BlockPosition.Y - _renderOriginY);
+            _mirrorSettings[6] = (float)(face.BlockPosition.Z - _renderOriginZ);
+            _mirrorSettings[7] = face.FaceDirection;
+            CopyMatrixToSettings(reflectedViewProjection, _mirrorSettings, 16);
+            commandList.UpdateBuffer(_mirrorSettingsBuffer!, 0, _mirrorSettings);
+        }
+
+        private static void CopyMatrixToSettings(Matrix4x4 matrix, float[] destination, int offset)
+        {
+            destination[offset] = matrix.M11; destination[offset + 1] = matrix.M12;
+            destination[offset + 2] = matrix.M13; destination[offset + 3] = matrix.M14;
+            destination[offset + 4] = matrix.M21; destination[offset + 5] = matrix.M22;
+            destination[offset + 6] = matrix.M23; destination[offset + 7] = matrix.M24;
+            destination[offset + 8] = matrix.M31; destination[offset + 9] = matrix.M32;
+            destination[offset + 10] = matrix.M33; destination[offset + 11] = matrix.M34;
+            destination[offset + 12] = matrix.M41; destination[offset + 13] = matrix.M42;
+            destination[offset + 14] = matrix.M43; destination[offset + 15] = matrix.M44;
+        }
+
+        private Matrix4x4 BuildProjection()
+        {
+            return Matrix4x4.CreatePerspectiveFieldOfView((float)(Math.PI / 2.0),
+                (float)_sc.Framebuffer.Width / _sc.Framebuffer.Height, _nearPlane, _farPlane);
+        }
+
+        private ReflectedCamera? BuildReflectedCamera(MirrorFaceDescriptor face, Matrix4x4 mainViewProjection)
+        {
+            var projection = BuildProjection();
+            if (!Matrix4x4.Invert(projection, out var inverseProjection)) return null;
+            var mainView = mainViewProjection * inverseProjection;
+            if (!Matrix4x4.Invert(mainView, out var inverseView)) return null;
+
+            var normal = new Vector3((float)face.Normal.X, (float)face.Normal.Y, (float)face.Normal.Z);
+            var planePoint = new Vector3(
+                (float)(face.BlockPosition.X - _renderOriginX) + 0.5f + normal.X * 0.501f,
+                (float)(face.BlockPosition.Y - _renderOriginY) + 0.5f + normal.Y * 0.501f,
+                (float)(face.BlockPosition.Z - _renderOriginZ) + 0.5f + normal.Z * 0.501f);
+            var cameraPosition = ReflectPoint(_renderCameraPosition, planePoint, normal);
+            var forward = Vector3.Normalize(ReflectVector(Vector3.TransformNormal(-Vector3.UnitZ, inverseView), normal));
+            var up = Vector3.Normalize(ReflectVector(Vector3.TransformNormal(Vector3.UnitY, inverseView), normal));
+            var view = Matrix4x4.CreateLookAt(cameraPosition, cameraPosition + forward, up);
+            if (!Matrix4x4.Invert(view, out var reflectedInverseView)) return null;
+
+            // Oblique near-plane clipping keeps only geometry on the viewer's side of the mirror,
+            // for terrain and every existing entity shader without backend-specific clip-distance state.
+            var clipPoint = planePoint + normal * 0.001f;
+            var planeWorld = new Vector4(normal, -Vector3.Dot(normal, clipPoint));
+            var planeView = Vector4.Transform(planeWorld, Matrix4x4.Transpose(reflectedInverseView));
+            var projectionColumn = Matrix4x4.Transpose(projection);
+            if (!Matrix4x4.Invert(projectionColumn, out var inverseProjectionColumn)) return null;
+            var clipCorner = new Vector4(SignNotZero(planeView.X), SignNotZero(planeView.Y), 1f, 1f);
+            var q = Vector4.Transform(clipCorner, Matrix4x4.Transpose(inverseProjectionColumn));
+            float denominator = Vector4.Dot(planeView, q);
+            if (Math.Abs(denominator) < 1e-5f) return null;
+            var scaledPlane = planeView / denominator;
+            projectionColumn.M31 = scaledPlane.X;
+            projectionColumn.M32 = scaledPlane.Y;
+            projectionColumn.M33 = scaledPlane.Z;
+            projectionColumn.M34 = scaledPlane.W;
+            var obliqueProjection = Matrix4x4.Transpose(projectionColumn);
+            var viewProjection = view * obliqueProjection;
+            var cropBounds = GetMirrorFaceCropBounds(face, planePoint, normal, viewProjection);
+            var crop = CreateMirrorCropMatrix(cropBounds);
+            viewProjection *= crop;
+            var skyView = view;
+            skyView.M41 = 0f;
+            skyView.M42 = 0f;
+            skyView.M43 = 0f;
+            var skyViewProjection = skyView * projection * crop;
+
+            var reflectedForward = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, reflectedInverseView));
+            var reflectedRight = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, reflectedInverseView));
+            var reflectedUp = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, reflectedInverseView));
+            return new ReflectedCamera(cameraPosition, reflectedForward, reflectedRight, reflectedUp,
+                viewProjection, skyViewProjection, cropBounds);
+        }
+
+        private static Vector4 GetMirrorFaceCropBounds(MirrorFaceDescriptor face, Vector3 planePoint,
+            Vector3 normal, Matrix4x4 viewProjection)
+        {
+            GetMirrorFaceAxes(face.FaceDirection, out var uAxis, out var vAxis);
+            float minX = float.PositiveInfinity, minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity, maxY = float.NegativeInfinity;
+            for (int corner = 0; corner < 4; corner++)
+            {
+                float u = (corner & 1) == 0 ? -0.5f : 0.5f;
+                float v = (corner & 2) == 0 ? -0.5f : 0.5f;
+                var point = planePoint + uAxis * u + vAxis * v + normal * 0.001f;
+                var clip = Vector4.Transform(new Vector4(point, 1f), viewProjection);
+                if (clip.W <= 1e-4f) return new Vector4(-1f, -1f, 1f, 1f);
+                float x = clip.X / clip.W, y = clip.Y / clip.W;
+                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
+                minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+            }
+            if (maxX - minX < 1e-4f || maxY - minY < 1e-4f)
+                return new Vector4(-1f, -1f, 1f, 1f);
+            return new Vector4(minX, minY, maxX, maxY);
+        }
+
+        private static Matrix4x4 CreateMirrorCropMatrix(Vector4 bounds)
+        {
+            float width = Math.Max(1e-4f, bounds.Z - bounds.X);
+            float height = Math.Max(1e-4f, bounds.W - bounds.Y);
+            var crop = Matrix4x4.Identity;
+            crop.M11 = 2f / width;
+            crop.M22 = 2f / height;
+            crop.M41 = -(bounds.Z + bounds.X) / width;
+            crop.M42 = -(bounds.W + bounds.Y) / height;
+            return crop;
+        }
+
+        private static void GetMirrorFaceAxes(uint direction, out Vector3 uAxis, out Vector3 vAxis)
+        {
+            uAxis = direction switch
+            {
+                1u => new Vector3(0f, 0f, -1f),
+                2u => new Vector3(0f, 0f, 1f),
+                5u => new Vector3(1f, 0f, 0f),
+                6u => new Vector3(-1f, 0f, 0f),
+                _ => new Vector3(1f, 0f, 0f),
+            };
+            vAxis = direction switch
+            {
+                3u => new Vector3(0f, 0f, -1f),
+                4u => new Vector3(0f, 0f, 1f),
+                _ => new Vector3(0f, -1f, 0f),
+            };
+        }
+
+        private Matrix4x4 BuildSkyViewProjection(Matrix4x4 viewProjection)
+        {
+            var projection = BuildProjection();
+            if (!Matrix4x4.Invert(projection, out var inverseProjection)) return viewProjection;
+            var view = viewProjection * inverseProjection;
+            view.M41 = 0f;
+            view.M42 = 0f;
+            view.M43 = 0f;
+            return view * projection;
+        }
+
+        private static float SignNotZero(float value) => value < 0f ? -1f : 1f;
+
+        private static Vector3 ReflectVector(Vector3 vector, Vector3 normal) =>
+            vector - 2f * Vector3.Dot(vector, normal) * normal;
+
+        private static Vector3 ReflectPoint(Vector3 point, Vector3 planePoint, Vector3 normal) =>
+            point - 2f * Vector3.Dot(point - planePoint, normal) * normal;
 
         private void BlitMirrorWorld(CommandList commandList)
         {
@@ -266,12 +625,12 @@ void main() {
             commandList.Draw(3);
         }
 
-        private void UpdateMirrorSettings()
+        private void UpdateMirrorCandidates()
         {
-            Array.Clear(_mirrorSettings);
-            if (!_hud.FancyReflections || !_cameraPosition.HasValue || !_viewProjection.HasValue) return;
-
             _mirrorCandidates.Clear();
+            if (GetMirrorReflectionMode(_hud.FancyReflections) != MirrorReflectionMode.FancyPlanar
+                || !_cameraPosition.HasValue || !_viewProjection.HasValue) return;
+
             var camera = _cameraPosition.Value;
             var viewProjection = _viewProjection.Value;
             foreach (var faceList in _mirrorFacesByChunk.Values)
@@ -301,19 +660,6 @@ void main() {
                 }
             }
 
-            if (_mirrorCandidates.Count == 0) return;
-            int selected = _mirrorCandidates.Count;
-            _mirrorSettings[0] = 1f;
-            _mirrorSettings[1] = selected;
-            for (int i = 0; i < selected; i++)
-            {
-                var face = _mirrorCandidates[i].Face;
-                int offset = 4 + i * 4;
-                _mirrorSettings[offset] = (float)(face.BlockPosition.X - _renderOriginX);
-                _mirrorSettings[offset + 1] = (float)(face.BlockPosition.Y - _renderOriginY);
-                _mirrorSettings[offset + 2] = (float)(face.BlockPosition.Z - _renderOriginZ);
-                _mirrorSettings[offset + 3] = face.FaceDirection;
-            }
         }
 
         private void AddFancyMirrorCandidate(MirrorFaceDescriptor face, float distanceSquared)
