@@ -424,6 +424,8 @@ namespace Cubuild.Renderer
                 _playerTextureSet = _gd.ResourceFactory.CreateResourceSet(new ResourceSetDescription(
                     _textureLayout, _playerView, _playerSampler, _customAtlasView, _atlasSampler));
             RefreshMobTextureSets();
+            // The mirror sampler sets hold the block atlas view that was just replaced.
+            CreateMirrorResourceSets(_gd.ResourceFactory);
         }
 
         /// <summary>

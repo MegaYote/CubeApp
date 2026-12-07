@@ -11,7 +11,7 @@ namespace Cubuild.Renderer
         internal const int FancyMirrorFaceBudget = 3;
         internal enum MirrorReflectionMode { BasicScreenSpace, FancyPlanar }
 
-        internal const uint PlanarMirrorSampleSize = 16;
+        internal const uint PlanarMirrorSampleSize = 128;
         internal const int MirrorSettingsFloatCount = 32;
         internal const int MirrorSettingsMatrixOffset = 16;
         internal const uint MirrorAlphaMode = 3u;
@@ -135,11 +135,14 @@ namespace Cubuild.Renderer
         {
             const string fragmentCode = @"#version 450
 layout(location=0) in vec2 vLocalUV;
+layout(location=1) in vec4 vTileRect;
 layout(location=2) in vec4 vColor;
 layout(location=3) in vec3 vWorldPos;
 layout(location=5) flat in uint vLightPacked;
 layout(location=6) flat in uint vFaceDirection;
 layout(set=0, binding=0) uniform ProjectionView { mat4 projView; ivec4 renderOrigin; };
+layout(set=3, binding=5) uniform texture2D uMirrorFrameAtlas;
+layout(set=3, binding=6) uniform sampler uMirrorFrameSampler;
 layout(set=2, binding=0) uniform FogParams {
     vec4 fogColor;
     vec2 fogRange;
@@ -262,6 +265,10 @@ bool matchesFancyFace(ivec3 cell, uint faceDirection, vec4 selectedFace) {
 void main() {
     // The main opaque pass paints the normal atlas tile first; this pass only overlays mirror faces.
     if (vColor.a > -250.0) discard;
+    // The base pass already drew the opaque glass frame texels. Overwrite only the transparent
+    // pane so the frame keeps its own shading instead of a stretched reflection.
+    vec2 mirrorUv = fract(vLocalUV) * vTileRect.zw + vTileRect.xy;
+    if (texture(sampler2D(uMirrorFrameAtlas, uMirrorFrameSampler), mirrorUv).a > 0.5) discard;
     vec3 normal = normalForFace(vFaceDirection);
     vec3 incident = normalize(vWorldPos - cameraPos.xyz);
     vec3 reflected = reflect(incident, normal);
@@ -319,7 +326,9 @@ void main() {
                 new ResourceLayoutElementDescription("uMirrorSampler", ResourceKind.Sampler, ShaderStages.Fragment),
                 new ResourceLayoutElementDescription("MirrorSettings", ResourceKind.UniformBuffer, ShaderStages.Fragment),
                 new ResourceLayoutElementDescription("uMirrorFallbackScene", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-                new ResourceLayoutElementDescription("uMirrorFallbackSampler", ResourceKind.Sampler, ShaderStages.Fragment)));
+                new ResourceLayoutElementDescription("uMirrorFallbackSampler", ResourceKind.Sampler, ShaderStages.Fragment),
+                new ResourceLayoutElementDescription("uMirrorFrameAtlas", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+                new ResourceLayoutElementDescription("uMirrorFrameSampler", ResourceKind.Sampler, ShaderStages.Fragment)));
             _mirrorSceneSampler = factory.CreateSampler(SamplerDescription.Point);
             _mirrorSettingsBuffer = factory.CreateBuffer(new BufferDescription(
                 MirrorSettingsBufferSizeBytes, BufferUsage.UniformBuffer | BufferUsage.Dynamic));
@@ -371,14 +380,10 @@ void main() {
             _mirrorTargetWidth = width;
             _mirrorTargetHeight = height;
             _mirrorTargetFormat = colorFormat;
-            if (_mirrorSceneLayout != null && _mirrorSceneSampler != null && _mirrorSettingsBuffer != null)
+            if (_mirrorSceneLayout != null && _mirrorSceneSampler != null && _mirrorSettingsBuffer != null
+                && _blockAtlasView != null && _atlasSampler != null)
             {
-                _mirrorSceneSet = factory.CreateResourceSet(new ResourceSetDescription(
-                    _mirrorSceneLayout, _mirrorSceneView, _mirrorSceneSampler, _mirrorSettingsBuffer,
-                    _mirrorSceneView, _mirrorSceneSampler));
-                _mirrorPlanarSet = factory.CreateResourceSet(new ResourceSetDescription(
-                    _mirrorSceneLayout, _mirrorPlanarView, _mirrorSceneSampler, _mirrorSettingsBuffer,
-                    _mirrorSceneView, _mirrorSceneSampler));
+                CreateMirrorResourceSets(factory);
             }
             if (_blitLayout != null)
             {
@@ -386,6 +391,25 @@ void main() {
                 _mirrorBlitResourceSet = factory.CreateResourceSet(new ResourceSetDescription(
                     _blitLayout, _mirrorSceneView, blitSampler));
             }
+        }
+
+        // (Re)creates the two mirror sampler sets. Runs whenever the mirror targets or the block
+        // atlas are rebuilt, because the sets hold live views of both.
+        private void CreateMirrorResourceSets(ResourceFactory factory)
+        {
+            _mirrorSceneSet?.Dispose();
+            _mirrorSceneSet = null;
+            _mirrorPlanarSet?.Dispose();
+            _mirrorPlanarSet = null;
+            if (_mirrorSceneLayout == null || _mirrorSceneSampler == null || _mirrorSettingsBuffer == null
+                || _mirrorSceneView == null || _mirrorPlanarView == null
+                || _blockAtlasView == null || _atlasSampler == null) return;
+            _mirrorSceneSet = factory.CreateResourceSet(new ResourceSetDescription(
+                _mirrorSceneLayout, _mirrorSceneView, _mirrorSceneSampler, _mirrorSettingsBuffer,
+                _mirrorSceneView, _mirrorSceneSampler, _blockAtlasView, _atlasSampler));
+            _mirrorPlanarSet = factory.CreateResourceSet(new ResourceSetDescription(
+                _mirrorSceneLayout, _mirrorPlanarView, _mirrorSceneSampler, _mirrorSettingsBuffer,
+                _mirrorSceneView, _mirrorSceneSampler, _blockAtlasView, _atlasSampler));
         }
 
         private void DisposeMirrorTargets()

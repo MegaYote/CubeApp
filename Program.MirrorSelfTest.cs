@@ -17,7 +17,7 @@ namespace Cubuild
             {
                 string settingsPath = Path.Combine(tempDirectory, "settings.json");
                 var defaults = GameSettings.Load(settingsPath);
-                if (defaults.FancyReflections) throw new Exception("settings default");
+                if (!defaults.FancyReflections) throw new Exception("settings default");
                 defaults.FancyReflections = true;
                 defaults.Save(settingsPath);
                 var loaded = GameSettings.Load(settingsPath);
@@ -35,7 +35,7 @@ namespace Cubuild
                 if (VeldridRenderer.MirrorSettingsFloatCount != 32
                     || VeldridRenderer.MirrorSettingsMatrixOffset != 16
                     || VeldridRenderer.MirrorSettingsBufferSizeBytes != 128
-                    || VeldridRenderer.PlanarMirrorSampleSize != 16
+                    || VeldridRenderer.PlanarMirrorSampleSize != 128
                     || VeldridRenderer.MirrorAlphaMode != 3u
                     || VeldridRenderer.MirrorAlphaSentinel >= -250f)
                     throw new Exception("mirror shader/resource packing");
@@ -138,6 +138,8 @@ namespace Cubuild
                     || !fragmentSource.Contains("floor(uv * 16.0)", StringComparison.Ordinal)
                     || !fragmentSource.Contains("reflectedProjView * vec4(samplePoint, 1.0)", StringComparison.Ordinal)
                     || !fragmentSource.Contains("selectedCount > 2", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("uMirrorFrameAtlas", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("mirrorUv).a > 0.5", StringComparison.Ordinal)
                     || !fragmentSource.Contains("tryScreenReflection(point, ray, 16.0", StringComparison.Ordinal)
                     || fragmentSource.Contains("for (", StringComparison.Ordinal)
                     || fragmentSource.Contains("for(", StringComparison.Ordinal))

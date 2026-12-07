@@ -7,7 +7,9 @@ namespace Cubuild
     /// <summary>Small set of persistent game preferences.</summary>
     public sealed class GameSettings
     {
-        public bool FancyReflections { get; set; }
+        // Planar reflections are the accurate mirror path and the default; screen-space is the
+        // opt-out for machines that would rather skip the extra reflected scene passes.
+        public bool FancyReflections { get; set; } = true;
 
         public static GameSettings Load(string path)
         {

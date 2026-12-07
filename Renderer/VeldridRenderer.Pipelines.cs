@@ -203,6 +203,11 @@ void main() {
     if (vCustomAtlas != 4u) atlasUV.x = (atlasUV.x + float(vCustomAtlas)) * 0.25;
     vec4 tex = texture(uAtlas, atlasUV);
     if (vCustomAtlas != 0u && tex.a < 0.5) discard;
+    // Mirror faces reuse the glass tile, which is mostly transparent pixels. The opaque pass
+    // forces their material alpha to 1, so those texels would paint as solid black. Drop them
+    // here: the glass frame stays as the base surface and the mirror reflection pass fills the
+    // transparent pane on top of it.
+    if (vColor.a < -250.0 && tex.a < 0.5) discard;
     vec3 sampledRgb = tex.rgb;
     // The terrain grass tiles have green pixels whose green channel distinctly exceeds red/blue;
     // dirt pixels remain red/brown and therefore retain their exact atlas color.
