@@ -4,24 +4,24 @@ using System.Text.Json;
 
 namespace Cubuild
 {
-    /// <summary>Small per-profile settings owned by the Alternate Timeline build.</summary>
-    public sealed class AlternateTimelineSettings
+    /// <summary>Small set of persistent game preferences.</summary>
+    public sealed class GameSettings
     {
         public bool FancyReflections { get; set; }
 
-        public static AlternateTimelineSettings Load(string path)
+        public static GameSettings Load(string path)
         {
-            if (!File.Exists(path)) return new AlternateTimelineSettings();
+            if (!File.Exists(path)) return new GameSettings();
             try
             {
-                return JsonSerializer.Deserialize<AlternateTimelineSettings>(File.ReadAllText(path),
+                return JsonSerializer.Deserialize<GameSettings>(File.ReadAllText(path),
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                    ?? new AlternateTimelineSettings();
+                    ?? new GameSettings();
             }
             catch (JsonException)
             {
                 // A malformed preferences file must not prevent the game from starting.
-                return new AlternateTimelineSettings();
+                return new GameSettings();
             }
         }
 

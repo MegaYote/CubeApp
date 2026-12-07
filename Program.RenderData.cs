@@ -147,7 +147,7 @@ namespace Cubuild
                     StatusToast = _statusToast,
                     WorldGenCurrent = GameWorld.GenerationVersion,
                     IsMinecraftMode = false,
-                    FancyReflections = _alternateTimelineSettings.FancyReflections,
+                    FancyReflections = _gameSettings.FancyReflections,
                     SaplingGrowthText = string.Empty,
                 };
             }
@@ -275,7 +275,7 @@ namespace Cubuild
                 SmeltOutputPreview = World.SmeltRecipeForInput?.OutputItemId ?? 0,
                 SmeltStatus = World.SmeltStatus,
                 IsMinecraftMode = World.IsMinecraftMode,
-                FancyReflections = _alternateTimelineSettings.FancyReflections,
+                FancyReflections = _gameSettings.FancyReflections,
                 FrontierProgression = World.FrontierProgression,
                 SaplingGrowthText = saplingText,
                 PlayerHealth = World.LocalPlayer.Health,

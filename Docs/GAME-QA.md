@@ -1,12 +1,11 @@
-# Alternate Timeline QA Checklist
+# Cubuild QA Checklist
 
-Run against the branch build only. Save data must resolve to
-`%LOCALAPPDATA%\Cubuild-AlternateTimeline`; never overwrite the normal
-`%LOCALAPPDATA%\Cubuild` profile during testing.
+Run against the main game build. Save data resolves to the standard
+`%LOCALAPPDATA%\Cubuild` profile. Keep tests isolated and do not replace user saves.
 
 ## Current foundations
 
-- [ ] `--profile-selftest` reports the alternate profile path.
+- [ ] `--profile-selftest` reports `%LOCALAPPDATA%\Cubuild`.
 - [ ] `--save-selftest` round-trips v29 player/world-memory, vehicle, tool, station, and falling-block fields.
 - [ ] Load a v24 normal-branch save from a copied file; normal source remains unchanged.
 - [ ] Save/reload a linked locomotive + cart + ore cart; links, speed, velocity and cargo persist.

@@ -400,7 +400,7 @@ namespace Cubuild
                 menu.SelectedMouseSensitivity = MouseSensitivity;
                 menu.SelectedResolutionScale = ResolutionScale;
                 menu.SelectedPixelatedUpscale = PixelatedUpscale;
-                menu.SelectedFancyReflections = _alternateTimelineSettings.FancyReflections;
+                menu.SelectedFancyReflections = _gameSettings.FancyReflections;
             }
             _settingsWasOpen = menu.Screen == GameScreen.Settings;
 
@@ -595,8 +595,8 @@ namespace Cubuild
             }
             if (menu.FancyReflectionsChanged)
             {
-                _alternateTimelineSettings.FancyReflections = menu.SelectedFancyReflections;
-                _alternateTimelineSettings.Save(UserDataPaths.SettingsFile);
+                _gameSettings.FancyReflections = menu.SelectedFancyReflections;
+                _gameSettings.Save(UserDataPaths.SettingsFile);
             }
             menu.ResetFlags();
         }

@@ -3,10 +3,10 @@ using System.IO;
 
 namespace Cubuild
 {
-    /// <summary>All persistent, per-user files owned by the Alternate Timeline build.</summary>
+    /// <summary>All persistent, per-user files owned by Cubuild.</summary>
     public static class UserDataPaths
     {
-        public const string ProfileDirectoryName = "Cubuild-AlternateTimeline";
+        public const string ProfileDirectoryName = "Cubuild";
 
         public static string RootDirectory
         {
@@ -32,17 +32,17 @@ namespace Cubuild
             return Path.Combine(LogsDirectory, fileName);
         }
 
-        /// <summary>Explicit self-check entry point: validates the isolated root and records it.</summary>
+        /// <summary>Explicit self-check entry point: validates the standard game-data root.</summary>
         public static string RunSelfCheck()
         {
             string root = RootDirectory;
-            string normalProfile = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cubuild");
-            if (string.Equals(root, normalProfile, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Alternate Timeline profile resolves to the normal Cubuild profile.");
+            string expectedRoot = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProfileDirectoryName);
+            if (!string.Equals(root, expectedRoot, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Cubuild user-data profile does not resolve to the standard game directory.");
 
             Directory.CreateDirectory(root);
-            string report = "Alternate Timeline user-data profile: " + root;
+            string report = "Cubuild user-data profile: " + root;
             File.WriteAllText(Path.Combine(root, "profile-path-selftest.txt"), report + Environment.NewLine);
             return report;
         }

@@ -43,7 +43,7 @@ namespace Cubuild
             get => World?.Mesher?.NeedsMeshUpdate ?? true;
             set { if (value && World?.Mesher != null) World.Mesher.NeedsMeshUpdate = true; }
         }
-        private string baseTitle = "Cubuild — The Living Frontier [Alternate Timeline]";
+        private string baseTitle = "Cubuild — The Living Frontier";
         private bool showFps;
         private int frameCount;
         // Reusable per-frame entity render list (avoids one List allocation every frame).
@@ -95,7 +95,7 @@ namespace Cubuild
         private float MouseSensitivity = 0.5f;
         private float ResolutionScale = 1f;
         private bool PixelatedUpscale;
-        private readonly AlternateTimelineSettings _alternateTimelineSettings = new();
+        private readonly GameSettings _gameSettings = new();
         private const double MaxFrameDeltaSeconds = 0.25;
         private static readonly int[] RenderDistances = { 32, 16, 8, 4, 2 };
         private static readonly string[] RenderDistanceNames = { "Extreme", "Far", "Normal", "Short", "Tiny" };
@@ -179,8 +179,8 @@ namespace Cubuild
 
         public Program()
         {
-            var loadedSettings = AlternateTimelineSettings.Load(UserDataPaths.SettingsFile);
-            _alternateTimelineSettings.FancyReflections = loadedSettings.FancyReflections;
+            var loadedSettings = GameSettings.Load(UserDataPaths.SettingsFile);
+            _gameSettings.FancyReflections = loadedSettings.FancyReflections;
             BlockRegistry.LoadDefault();
             CustomBlockStore.Load();
             BlockRegistry.AppendCustomBlocks(CustomBlockStore.Records);

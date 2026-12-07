@@ -16,11 +16,11 @@ namespace Cubuild
             try
             {
                 string settingsPath = Path.Combine(tempDirectory, "settings.json");
-                var defaults = AlternateTimelineSettings.Load(settingsPath);
+                var defaults = GameSettings.Load(settingsPath);
                 if (defaults.FancyReflections) throw new Exception("settings default");
                 defaults.FancyReflections = true;
                 defaults.Save(settingsPath);
-                var loaded = AlternateTimelineSettings.Load(settingsPath);
+                var loaded = GameSettings.Load(settingsPath);
                 if (!loaded.FancyReflections) throw new Exception("settings round-trip");
                 if (VeldridRenderer.GetMirrorReflectionMode(false)
                     != VeldridRenderer.MirrorReflectionMode.BasicScreenSpace
@@ -40,9 +40,12 @@ namespace Cubuild
                     || VeldridRenderer.MirrorAlphaSentinel >= -250f)
                     throw new Exception("mirror shader/resource packing");
                 ValidateProjectionAndFaceSelection();
-                if (!string.Equals(UserDataPaths.SettingsFile,
-                    Path.Combine(UserDataPaths.RootDirectory, "settings.json"), StringComparison.OrdinalIgnoreCase))
-                    throw new Exception("isolated settings path");
+                string expectedDataRoot = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Cubuild");
+                if (!string.Equals(UserDataPaths.RootDirectory, expectedDataRoot, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(UserDataPaths.SettingsFile,
+                        Path.Combine(expectedDataRoot, "settings.json"), StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("standard game settings path");
                 ValidateMirrorShaderCompiles();
 
                 BlockRegistry.LoadDefault();

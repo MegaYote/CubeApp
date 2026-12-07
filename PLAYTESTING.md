@@ -1,6 +1,6 @@
-# Cubuild Playtest Build
+# Cubuild Playtesting
 
-Alternate Timeline is a separate experimental branch and profile. Build/run its own **Cubuild.exe**; do not copy the executable over the normal install. The title bar identifies this branch. Its worlds and custom content live separately from normal Cubuild.
+Build and run the main Cubuild game. Game progress, settings, logs, and custom content use the standard `%LOCALAPPDATA%\Cubuild` profile.
 
 Windows SmartScreen may warn that the app is unsigned; choose “More info” → “Run anyway” if you trust the sender.
 
@@ -16,6 +16,7 @@ Windows SmartScreen may warn that the app is unsigned; choose “More info” �
    **Load Cart** / **Store Output**; save/load with a linked train.
 5. Open **Custom Blocks** from the title screen, create/place one, save, quit, and reload it.
 6. Optional: send a `.cubuild` save to another install and confirm its embedded custom blocks load.
+7. Place a mirror and check both screen-space and Fancy Reflections modes against a visible scene.
 
 ## Controls
 
@@ -47,11 +48,11 @@ in active development; tool durability now works, while hunger and mob drops rem
 
 ## Where data is stored
 
-- World saves: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\saves`.
-  To test an existing world, copy its `.cubuild` file into this folder; this does not alter the normal-profile copy.
-- Custom block definitions and textures: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\CustomContent\custom_blocks.json`.
-- Runtime logs: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\logs`.
-- Native fallback libraries: `%LOCALAPPDATA%\Cubuild-AlternateTimeline\native`.
+- World saves: `%LOCALAPPDATA%\Cubuild\saves`.
+- Settings: `%LOCALAPPDATA%\Cubuild\settings.json`.
+- Custom block definitions and textures: `%LOCALAPPDATA%\Cubuild\CustomContent\custom_blocks.json`.
+- Runtime logs: `%LOCALAPPDATA%\Cubuild\logs`.
+- Native fallback libraries: `%LOCALAPPDATA%\Cubuild\native`.
 
 World saves use the v29 format. Older saves are upgraded when saved by this build. Loading a world
 automatically imports any custom blocks embedded in that save that are not installed yet. Share a

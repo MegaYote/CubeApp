@@ -1,15 +1,13 @@
 # Historical / Parked Ideas
 
-Ideas captured while the original branch was in development. The battery and Howler
-were revived for the Alternate Timeline branch on 2026-11-21; the original game remains
-unchanged. See `Docs/ALTERNATE-TIMELINE.md` for the active direction.
+Historical ideas captured during development. Bluestone charge and the Howler have since
+been integrated into the main game. See `Docs/GAME-DESIGN.md` for the active direction.
 
 ---
 
 ## Bluestone battery / charge crystal
 
-**Status:** revived in `experimental/alternate-timeline` (2026-11-21). Do not backport
-without a separate design decision.
+**Status:** implemented in the main game (2026-12-07); this section records the original proposal.
 
 **Identity:** Bluestone is the game's energy-storage material — a crystal lattice that
 holds a charge. Not a generator; a battery.
@@ -54,8 +52,7 @@ charge on mechanisms → recharge.
 
 ## Howler alarm/support enemy
 
-**Status:** revived in `experimental/alternate-timeline` (2026-11-21). Do not backport
-without a separate design decision.
+**Status:** implemented in the main game (2026-12-07); this section records the original proposal.
 
 **Role:** a rare ground-bound support threat that targets a heavily used settlement,
 climbs terrain to reach a real perch, and calls existing zombies with an interruptible

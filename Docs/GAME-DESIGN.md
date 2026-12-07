@@ -1,6 +1,6 @@
-# Cubuild: Alternate-Timeline Design
+# Cubuild: The Living Frontier
 
-_Working vision for the isolated `experimental/alternate-timeline` branch._
+_Working vision for the main Cubuild game._
 
 ## The promise
 
@@ -57,12 +57,11 @@ claim or a sudden scripted event.
 - Persist anything whose loss on reload would feel like the world forgot something
   important. Rebuild derived state from authoritative chunk data when practical.
 - Keep features data-driven where the game already uses JSON catalogs.
-- Make experimental changes only on this branch/worktree. `main` is the safe return point.
-- Howler and bluestone charge are active experiments in this branch. Keep their first
-  versions legible, bounded, and compatible with ordinary sandbox play.
+- Integrate game changes into `main`; avoid parallel game branches and duplicate builds.
+- Keep Howler and bluestone charge legible, bounded, and compatible with ordinary sandbox play.
 - Hunger remains deferred; food currently restores health only.
 
-## Alternate-timeline arc
+## Game roadmap
 
 This branch is not capped at one vertical slice. The work should progressively make
 multiple existing systems serve the same fantasy, while keeping each milestone playable.
@@ -108,7 +107,7 @@ multiple existing systems serve the same fantasy, while keeping each milestone p
   authoritative chunk grid on landing.
 - Keep scheduled fluid, growth, decay and torch events bounded and coherent across unloads.
 - Repair explicit TODOs or player-facing controls that silently fail rather than leaving
-  placeholder behavior in the alternate build.
+  placeholder behavior in the game.
 
 ### 5. Expand outward and downward
 
