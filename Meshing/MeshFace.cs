@@ -36,8 +36,9 @@ namespace Cubuild
         public bool BiomeHillsGreenTint { get; }
         public bool CustomAtlas { get; }
         public int AtlasPage { get; }
+        public bool IsMirror { get; }
 
-        public MeshFace(Point3D v0, Point3D v1, Point3D v2, Point3D v3, TextureRect srcRect, Point3D normal, Point3D blockPosition, float shade, int tileWidth, int tileHeight, int skyLight, int blockLight, float alpha = 1f, bool anchorVBottom = false, int textureRotation = 0, bool biomeHillsGreenTint = false, bool customAtlas = false, int atlasPage = 0)
+        public MeshFace(Point3D v0, Point3D v1, Point3D v2, Point3D v3, TextureRect srcRect, Point3D normal, Point3D blockPosition, float shade, int tileWidth, int tileHeight, int skyLight, int blockLight, float alpha = 1f, bool anchorVBottom = false, int textureRotation = 0, bool biomeHillsGreenTint = false, bool customAtlas = false, int atlasPage = 0, bool isMirror = false)
         {
             V0 = v0;
             V1 = v1;
@@ -57,6 +58,7 @@ namespace Cubuild
             BiomeHillsGreenTint = biomeHillsGreenTint;
             CustomAtlas = customAtlas;
             AtlasPage = Math.Clamp(atlasPage, 0, 3);
+            IsMirror = isMirror;
         }
     }
 }

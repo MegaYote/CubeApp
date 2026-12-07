@@ -97,7 +97,7 @@ void main() {{
     vLightPacked = skyLight | (blockLight << 4);
     vFaceDirection = (aPack3 >> 27) & 0x7u;
     vCustomAtlas = (aPack3 >> 30) & 0x3u;
-    float alpha = mode == 0u ? float(alphaByte) / 255.0 : (mode == 1u ? -100.0 : -200.0);
+    float alpha = mode == 0u ? float(alphaByte) / 255.0 : (mode == 1u ? -100.0 : (mode == 3u ? -300.0 : -200.0));
     vColor = vec4(shade, shade, shade, alpha);
     vec3 relativePos = aPosition + vec3(aOrigin - renderOrigin.xyz);
     vWorldPos = relativePos;
@@ -211,7 +211,8 @@ void main() {
     }
     // Block alpha (vColor.a) governs opacity - transparent tiles (water) are tinted by their
     // configured alpha; opaque blocks (alpha 1) sample the tile fully.
-    outColor = vec4(sampledRgb * vColor.rgb * worldLight(), vColor.a);
+    float materialAlpha = vColor.a < -250.0 ? 1.0 : vColor.a;
+    outColor = vec4(sampledRgb * vColor.rgb * worldLight(), materialAlpha);
     // Linear distance fog: fully fogged at fogRange.y, clear at fogRange.x.
     float dist = length(vWorldPos - cameraPos.xyz);
     float fog = clamp((fogRange.y - dist) / max(fogRange.y - fogRange.x, 1e-5), 0.0, 1.0);
@@ -268,6 +269,7 @@ void main() {
             };
 
             _pipeline = factory.CreateGraphicsPipeline(pipelineDesc);
+            CreateMirrorPipeline(factory, vs, vertexLayout);
 
             // Cutout pass (cross plants + leaves): same vertex shader, but the fragment shader
             // DISCARDS texels below the alpha threshold instead of blending. Depth-write stays ON

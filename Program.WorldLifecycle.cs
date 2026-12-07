@@ -400,6 +400,7 @@ namespace Cubuild
                 menu.SelectedMouseSensitivity = MouseSensitivity;
                 menu.SelectedResolutionScale = ResolutionScale;
                 menu.SelectedPixelatedUpscale = PixelatedUpscale;
+                menu.SelectedFancyReflections = _alternateTimelineSettings.FancyReflections;
             }
             _settingsWasOpen = menu.Screen == GameScreen.Settings;
 
@@ -591,6 +592,11 @@ namespace Cubuild
             {
                 PixelatedUpscale = menu.SelectedPixelatedUpscale;
                 gpuRenderer?.SetPixelatedUpscale(PixelatedUpscale);
+            }
+            if (menu.FancyReflectionsChanged)
+            {
+                _alternateTimelineSettings.FancyReflections = menu.SelectedFancyReflections;
+                _alternateTimelineSettings.Save(UserDataPaths.SettingsFile);
             }
             menu.ResetFlags();
         }

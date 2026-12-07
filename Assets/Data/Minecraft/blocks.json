@@ -1377,6 +1377,15 @@
       "toolType": "axe",
       "toolRequired": false,
       "inventory": false
+    },
+    {
+      "id": "mirror",
+      "displayName": "Mirror",
+      "material": "misc",
+      "mirror": true,
+      "texture": "0,5",
+      "mapColor": "#AEBAC4",
+      "hardness": 2.5
     }
   ]
 }

@@ -608,7 +608,9 @@ namespace Cubuild
                 throw new IOException($"Unsupported custom-content manifest version {save.CustomContentVersion} in this world.");
             if (save.IsMinecraftMode != BlockRegistry.IsMinecraftMode || save.IsMinecraftMode != world.IsMinecraftMode)
                 throw new IOException("This world's saved block pack does not match the installed pack.");
-            if (save.CustomBaseStockCount != BlockRegistry.StockCount)
+            int installedStockCount = BlockRegistry.StockCount;
+            if (save.CustomBaseStockCount != installedStockCount
+                && !IsCompatiblePreMirrorStockCount(save.CustomBaseStockCount, installedStockCount))
                 throw new IOException($"This world was saved with {save.CustomBaseStockCount} stock blocks, but the installed pack has {BlockRegistry.StockCount}. Block IDs cannot be safely remapped.");
             if (save.CustomBlockCount != save.CustomBlocks.Count)
                 throw new IOException("This world's embedded custom-block palette is incomplete.");
@@ -617,13 +619,25 @@ namespace Cubuild
             // definitions and persists them once; the player's pack is never mutated merely by saving.
             var uidMap = CustomBlockStore.ImportWorldBlocks(save.CustomBlocks);
             ReloadCurrentCatalogWithCustomBlocks();
-            if (save.CustomBaseStockCount != BlockRegistry.StockCount)
+            if (installedStockCount != BlockRegistry.StockCount)
                 throw new IOException("The installed stock pack changed while importing this world's custom blocks.");
 
             int[] indexMap = BuildV24CustomIndexMap(save.CustomBlocks, uidMap);
             RemapSavedBlockIds(save, save.CustomBaseStockCount, indexMap);
             RemapSavedItemIdsV24(save, save.CustomBaseStockCount, indexMap);
         }
+
+        /// <summary>
+        /// v29 saves predate the appended mirror stock ID. All existing stock IDs stayed in place;
+        /// only the custom suffix and item IDs after it need shifting. Do not treat arbitrary
+        /// stock-pack changes as compatible.
+        /// </summary>
+        internal static bool IsCompatiblePreMirrorStockCount(int savedCount, int installedCount)
+            => installedCount == savedCount + 1
+                && installedCount == BlockRegistry.StockCount
+                && BlockRegistry.StockCount > 1
+                && BlockRegistry.IsMirror(BlockRegistry.StockCount - 1)
+                && string.Equals(BlockRegistry.GetName(BlockRegistry.StockCount - 1), "mirror", StringComparison.OrdinalIgnoreCase);
 
         private static int[] BuildV24CustomIndexMap(
             IReadOnlyList<CustomBlockRecord> savedBlocks,
@@ -649,7 +663,7 @@ namespace Cubuild
             return map;
         }
 
-        private static void RemapSavedBlockIds(WorldSave save, int savedStockCount, IReadOnlyList<int> customIndexMap)
+        internal static void RemapSavedBlockIds(WorldSave save, int savedStockCount, IReadOnlyList<int> customIndexMap)
         {
             int installedStockCount = BlockRegistry.StockCount;
             int installedBlockCount = BlockRegistry.Count;

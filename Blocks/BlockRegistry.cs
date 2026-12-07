@@ -32,6 +32,7 @@ namespace Cubuild
         private static bool[] _slabTop = Array.Empty<bool>();
         private static bool[] _stair = Array.Empty<bool>();
         private static bool[] _door = Array.Empty<bool>();
+        private static bool[] _mirror = Array.Empty<bool>();
     private static bool[] _rail = Array.Empty<bool>();
         private static bool[] _inventory = Array.Empty<bool>();
         private static bool[] _placeable = Array.Empty<bool>();
@@ -87,6 +88,7 @@ namespace Cubuild
             public bool? Translucent { get; set; }
             public int LightEmission { get; set; } = 0;
             public bool Gravity { get; set; } = false;
+            public bool Mirror { get; set; } = false;
             public string? MapColor { get; set; }
             public double Hardness { get; set; } = 0; // 0 => code default
             public string? ToolType { get; set; } = ""; // "pickaxe"/"axe"/"shovel"/... empty = none
@@ -259,6 +261,7 @@ namespace Cubuild
                     Translucent = dto.Translucent ?? false,
                     LightEmission = dto.LightEmission,
                     Gravity = dto.Gravity,
+                    Mirror = dto.Mirror,
                     MapColor = dto.MapColor != null ? ParseMapColor(dto.MapColor) : 0xFF000000u,
                     Hardness = dto.Hardness > 0 ? (float)dto.Hardness : DefaultHardness(dto.Id),
                     Material = material,
@@ -328,6 +331,7 @@ namespace Cubuild
             _slabTop = new bool[Count];
             _stair = new bool[Count];
             _door = new bool[Count];
+            _mirror = new bool[Count];
         _rail = new bool[Count];
             _inventory = new bool[Count];
             _placeable = new bool[Count];
@@ -361,7 +365,8 @@ namespace Cubuild
                 _slab[i] = string.Equals(defs[i].Shape, "slab", StringComparison.OrdinalIgnoreCase);
                 _slabTop[i] = string.Equals(defs[i].Shape, "slab_top", StringComparison.OrdinalIgnoreCase);
                 _stair[i] = string.Equals(defs[i].Shape, "stairs", StringComparison.OrdinalIgnoreCase);
-            _door[i] = string.Equals(defs[i].Shape, "door", StringComparison.OrdinalIgnoreCase);
+                _door[i] = string.Equals(defs[i].Shape, "door", StringComparison.OrdinalIgnoreCase);
+                _mirror[i] = defs[i].Mirror;
         _rail[i] = string.Equals(defs[i].Shape, "rail", StringComparison.OrdinalIgnoreCase);
                 _gravity[i] = defs[i].Gravity;
             }
@@ -486,6 +491,7 @@ namespace Cubuild
                 _placeable[id] = def.Placeable; _gravity[id] = def.Gravity; _lightEmission[id] = def.LightEmission;
                 _mapColor[id] = def.MapColor; _cutout[id] = hasTransparentPixels; _cross[id] = _glass[id] = _translucent[id] = false;
                 _slab[id] = _slabTop[id] = _stair[id] = _door[id] = _rail[id] = false;
+                _mirror[id] = false;
             }
             LoadGeneration++;
         }
@@ -512,7 +518,7 @@ namespace Cubuild
             Array.Resize(ref _solid, end); Array.Resize(ref _opaque, end); Array.Resize(ref _transparent, end);
             Array.Resize(ref _cross, end); Array.Resize(ref _cutout, end); Array.Resize(ref _glass, end);
             Array.Resize(ref _translucent, end); Array.Resize(ref _slab, end); Array.Resize(ref _slabTop, end);
-            Array.Resize(ref _stair, end); Array.Resize(ref _door, end); Array.Resize(ref _rail, end);
+            Array.Resize(ref _stair, end); Array.Resize(ref _door, end); Array.Resize(ref _rail, end); Array.Resize(ref _mirror, end);
             Array.Resize(ref _inventory, end); Array.Resize(ref _placeable, end); Array.Resize(ref _gravity, end);
             Array.Resize(ref _lightEmission, end); Array.Resize(ref _alpha, end); Array.Resize(ref _hardness, end);
             Array.Resize(ref _toolType, end); Array.Resize(ref _material, end); Array.Resize(ref _wrongToolDrop, end);
@@ -528,6 +534,7 @@ namespace Cubuild
                 _zombieBreakSpeed[i] = ZombieBreakSpeed.Medium; _mapColor[i] = d.MapColor;
                 _inventory[i] = d.Inventory; _placeable[i] = d.Placeable; _gravity[i] = d.Gravity; _lightEmission[i] = d.LightEmission;
                 _cross[i] = _glass[i] = _translucent[i] = _slab[i] = _slabTop[i] = _stair[i] = _door[i] = _rail[i] = false;
+                _mirror[i] = false;
                 _cutout[i] = string.Equals(d.Shape, "cutout", StringComparison.OrdinalIgnoreCase);
             }
         }
@@ -599,6 +606,7 @@ namespace Cubuild
         public static bool IsSlabTop(int id) => id > 0 && id < Count && _slabTop[id];
         public static bool IsStair(int id) => id > 0 && id < Count && _stair[id];
         public static bool IsDoor(int id) => id > 0 && id < Count && _door[id];
+        public static bool IsMirror(int id) => id > 0 && id < Count && _mirror[id];
 
         /// <summary>Rail: a flat slab lying on the floor of its cell, one sixteenth high.</summary>
         /// <summary>

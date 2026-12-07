@@ -123,6 +123,8 @@ namespace Cubuild.Renderer
         public bool IsMinecraftMode;
         /// <summary>New world progression where crafting is available only at physical workbenches.</summary>
         public bool FrontierProgression;
+        /// <summary>Enables the more costly staged mirror-reflection shader.</summary>
+        public bool FancyReflections;
         /// <summary>Debug text for the sapling being looked at (F3), or empty.</summary>
         public string SaplingGrowthText;
 

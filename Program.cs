@@ -95,6 +95,7 @@ namespace Cubuild
         private float MouseSensitivity = 0.5f;
         private float ResolutionScale = 1f;
         private bool PixelatedUpscale;
+        private readonly AlternateTimelineSettings _alternateTimelineSettings = new();
         private const double MaxFrameDeltaSeconds = 0.25;
         private static readonly int[] RenderDistances = { 32, 16, 8, 4, 2 };
         private static readonly string[] RenderDistanceNames = { "Extreme", "Far", "Normal", "Short", "Tiny" };
@@ -178,6 +179,8 @@ namespace Cubuild
 
         public Program()
         {
+            var loadedSettings = AlternateTimelineSettings.Load(UserDataPaths.SettingsFile);
+            _alternateTimelineSettings.FancyReflections = loadedSettings.FancyReflections;
             BlockRegistry.LoadDefault();
             CustomBlockStore.Load();
             BlockRegistry.AppendCustomBlocks(CustomBlockStore.Records);
@@ -329,6 +332,11 @@ namespace Cubuild
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--save-selftest") >= 0)
                 {
                     RunSaveSelfTest();
+                    return;
+                }
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "--mirror-selftest") >= 0)
+                {
+                    RunMirrorSelfTest();
                     return;
                 }
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--howler-selftest") >= 0)

@@ -44,6 +44,8 @@ namespace Cubuild.Renderer
             if (_textureSet != null)
                 cl.SetGraphicsResourceSet(1, _textureSet);
             cl.SetGraphicsResourceSet(2, _fogSet);
+            if (ReferenceEquals(pipeline, _mirrorPipeline) && _mirrorSceneSet != null)
+                cl.SetGraphicsResourceSet(3, _mirrorSceneSet);
             cl.SetVertexBuffer(0, _megaVertexBuffer);
             cl.SetIndexBuffer(_megaIndexBuffer, IndexFormat.UInt16);
             if (_gd.Features.DrawIndirect)

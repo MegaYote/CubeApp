@@ -34,6 +34,8 @@ namespace Cubuild.Renderer
                     upload.CutoutVertices, upload.CutoutIndices, upload.GlassVertices, upload.GlassIndices,
                     upload.TransparentVertices, upload.TransparentIndices, upload.TransparentNonTopIndexCount,
                     upload.SurfaceLodVertices, upload.SurfaceLodIndices);
+                if (upload.MirrorFaces.Length > 0) _mirrorFacesByChunk[upload.Coord] = upload.MirrorFaces;
+                else _mirrorFacesByChunk.Remove(upload.Coord);
                 _appliedMeshVersions[upload.Coord] = (upload.SourceChunk, upload.MeshVersion);
                 return true;
             }
@@ -51,6 +53,7 @@ namespace Cubuild.Renderer
                 // manager. A chunk already reloaded at this coordinate owns the GPU range now.
                 if (removal.SourceManager.TryGetLoadedChunk(removal.Coord, out _)) return;
                 FreeChunkRange(removal.Coord);
+                _mirrorFacesByChunk.Remove(removal.Coord);
                 _appliedMeshVersions.Remove(removal.Coord);
                 return;
             }
@@ -71,6 +74,7 @@ namespace Cubuild.Renderer
                     return;
 
                 FreeChunkRange(removal.Coord);
+                _mirrorFacesByChunk.Remove(removal.Coord);
                 _appliedMeshVersions[removal.Coord] = (removal.SourceChunk, removal.MeshVersion);
             }
         }

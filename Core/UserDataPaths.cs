@@ -20,6 +20,7 @@ namespace Cubuild
         }
 
         public static string SavesDirectory => Path.Combine(RootDirectory, "saves");
+        public static string SettingsFile => Path.Combine(RootDirectory, "settings.json");
         public static string CustomContentDirectory => Path.Combine(RootDirectory, "CustomContent");
         public static string CustomBlocksFile => Path.Combine(CustomContentDirectory, "custom_blocks.json");
         public static string LogsDirectory => Path.Combine(RootDirectory, "logs");

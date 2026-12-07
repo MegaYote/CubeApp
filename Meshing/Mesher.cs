@@ -290,8 +290,8 @@ namespace Cubuild
                                     ? (rawPosX != null ? rawPosX[jv * height + iu] : BlockRegistry.AirId)
                                     : raw[((slice + 1) * depth + jv) * height + iu];
                                 int cell = iu * dimV + jv;
-                                if (!HasDedicatedPass(A) && !BlockRegistry.IsCross(A) && !BlockRegistry.IsPartialShape(A) && RendersToward(A, B)) maskPos[cell] = Pack(A, true, lighting.GetSkyLight(chunk.OriginX + slice + 1, iu, chunk.OriginZ + jv), lighting.GetBlockLight(chunk.OriginX + slice + 1, iu, chunk.OriginZ + jv), IsHillsGreenTint(A, chunk.OriginX + slice, chunk.OriginZ + jv));
-                                if (!HasDedicatedPass(B) && !BlockRegistry.IsCross(B) && !BlockRegistry.IsPartialShape(B) && RendersToward(B, A)) maskNeg[cell] = Pack(B, false, lighting.GetSkyLight(chunk.OriginX + slice, iu, chunk.OriginZ + jv), lighting.GetBlockLight(chunk.OriginX + slice, iu, chunk.OriginZ + jv), IsHillsGreenTint(B, chunk.OriginX + slice + 1, chunk.OriginZ + jv));
+                                if (!HasDedicatedPass(A) && !BlockRegistry.IsMirror(A) && !BlockRegistry.IsCross(A) && !BlockRegistry.IsPartialShape(A) && RendersToward(A, B)) maskPos[cell] = Pack(A, true, lighting.GetSkyLight(chunk.OriginX + slice + 1, iu, chunk.OriginZ + jv), lighting.GetBlockLight(chunk.OriginX + slice + 1, iu, chunk.OriginZ + jv), IsHillsGreenTint(A, chunk.OriginX + slice, chunk.OriginZ + jv));
+                                if (!HasDedicatedPass(B) && !BlockRegistry.IsMirror(B) && !BlockRegistry.IsCross(B) && !BlockRegistry.IsPartialShape(B) && RendersToward(B, A)) maskNeg[cell] = Pack(B, false, lighting.GetSkyLight(chunk.OriginX + slice, iu, chunk.OriginZ + jv), lighting.GetBlockLight(chunk.OriginX + slice, iu, chunk.OriginZ + jv), IsHillsGreenTint(B, chunk.OriginX + slice + 1, chunk.OriginZ + jv));
                             }
                         }
                     }
@@ -314,8 +314,8 @@ namespace Cubuild
                                         ? (rawPosY != null ? rawPosY[(jv * depth + iu) * aboveHeight + 0] : BlockRegistry.AirId)
                                         : raw[baseIdx + slice + 1];
                                 int cell = iu * dimV + jv;
-                                if (slice >= 0 && !HasDedicatedPass(A) && !BlockRegistry.IsCross(A) && !BlockRegistry.IsPartialShape(A) && RendersToward(A, B)) maskPos[cell] = Pack(A, true, lighting.GetSkyLight(chunk.OriginX + jv, slice + 1, chunk.OriginZ + iu), lighting.GetBlockLight(chunk.OriginX + jv, slice + 1, chunk.OriginZ + iu), IsHillsGreenTint(A, chunk.OriginX + jv, chunk.OriginZ + iu));
-                                if (!HasDedicatedPass(B) && !BlockRegistry.IsCross(B) && !BlockRegistry.IsPartialShape(B) && RendersToward(B, A)) maskNeg[cell] = Pack(B, false, lighting.GetSkyLight(chunk.OriginX + jv, slice, chunk.OriginZ + iu), lighting.GetBlockLight(chunk.OriginX + jv, slice, chunk.OriginZ + iu), IsHillsGreenTint(B, chunk.OriginX + jv, chunk.OriginZ + iu));
+                                if (slice >= 0 && !HasDedicatedPass(A) && !BlockRegistry.IsMirror(A) && !BlockRegistry.IsCross(A) && !BlockRegistry.IsPartialShape(A) && RendersToward(A, B)) maskPos[cell] = Pack(A, true, lighting.GetSkyLight(chunk.OriginX + jv, slice + 1, chunk.OriginZ + iu), lighting.GetBlockLight(chunk.OriginX + jv, slice + 1, chunk.OriginZ + iu), IsHillsGreenTint(A, chunk.OriginX + jv, chunk.OriginZ + iu));
+                                if (!HasDedicatedPass(B) && !BlockRegistry.IsMirror(B) && !BlockRegistry.IsCross(B) && !BlockRegistry.IsPartialShape(B) && RendersToward(B, A)) maskNeg[cell] = Pack(B, false, lighting.GetSkyLight(chunk.OriginX + jv, slice, chunk.OriginZ + iu), lighting.GetBlockLight(chunk.OriginX + jv, slice, chunk.OriginZ + iu), IsHillsGreenTint(B, chunk.OriginX + jv, chunk.OriginZ + iu));
                             }
                         }
                     }
@@ -332,8 +332,8 @@ namespace Cubuild
                                     ? (rawPosZ != null ? rawPosZ[iu * depth * height + jv] : BlockRegistry.AirId)
                                     : raw[(iu * depth + slice + 1) * height + jv];
                                 int cell = iu * dimV + jv;
-                                if (!HasDedicatedPass(A) && !BlockRegistry.IsCross(A) && !BlockRegistry.IsPartialShape(A) && RendersToward(A, B)) maskPos[cell] = Pack(A, true, lighting.GetSkyLight(chunk.OriginX + iu, jv, chunk.OriginZ + slice + 1), lighting.GetBlockLight(chunk.OriginX + iu, jv, chunk.OriginZ + slice + 1), IsHillsGreenTint(A, chunk.OriginX + iu, chunk.OriginZ + slice));
-                                if (!HasDedicatedPass(B) && !BlockRegistry.IsCross(B) && !BlockRegistry.IsPartialShape(B) && RendersToward(B, A)) maskNeg[cell] = Pack(B, false, lighting.GetSkyLight(chunk.OriginX + iu, jv, chunk.OriginZ + slice), lighting.GetBlockLight(chunk.OriginX + iu, jv, chunk.OriginZ + slice), IsHillsGreenTint(B, chunk.OriginX + iu, chunk.OriginZ + slice + 1));
+                                if (!HasDedicatedPass(A) && !BlockRegistry.IsMirror(A) && !BlockRegistry.IsCross(A) && !BlockRegistry.IsPartialShape(A) && RendersToward(A, B)) maskPos[cell] = Pack(A, true, lighting.GetSkyLight(chunk.OriginX + iu, jv, chunk.OriginZ + slice + 1), lighting.GetBlockLight(chunk.OriginX + iu, jv, chunk.OriginZ + slice + 1), IsHillsGreenTint(A, chunk.OriginX + iu, chunk.OriginZ + slice));
+                                if (!HasDedicatedPass(B) && !BlockRegistry.IsMirror(B) && !BlockRegistry.IsCross(B) && !BlockRegistry.IsPartialShape(B) && RendersToward(B, A)) maskNeg[cell] = Pack(B, false, lighting.GetSkyLight(chunk.OriginX + iu, jv, chunk.OriginZ + slice), lighting.GetBlockLight(chunk.OriginX + iu, jv, chunk.OriginZ + slice), IsHillsGreenTint(B, chunk.OriginX + iu, chunk.OriginZ + slice + 1));
                             }
                         }
                     }
@@ -351,7 +351,7 @@ namespace Cubuild
             // stand, so it can't stop at the top block - but it does have to visit every cell
             // regardless, which makes it the cheapest place to also census which special passes
             // this chunk needs at all.
-            bool hasWater = false, hasLava = false, hasCross = false, hasSpecial = false, hasNonOpaque = false;
+            bool hasWater = false, hasLava = false, hasCross = false, hasSpecial = false, hasMirror = false, hasNonOpaque = false;
             lock (chunk.MeshLock)
             {
                 var grid = chunk.LightGrid;
@@ -371,6 +371,7 @@ namespace Cubuild
                             else if (id == LavaId) hasLava = true;
                             else if (BlockRegistry.IsCross(id)) hasCross = true;
                             else if (BlockRegistry.IsPartialShape(id)) hasSpecial = true;
+                            else if (BlockRegistry.IsMirror(id)) hasMirror = true;
                             if (LodSettings.SurfaceLodEnabled && id != BlockRegistry.AirId && (!BlockRegistry.IsOpaque(id)
                                 || BlockRegistry.IsTransparent(id) || BlockRegistry.IsCutout(id)
                                 || BlockRegistry.IsGlass(id) || BlockRegistry.IsTranslucent(id)))
@@ -387,7 +388,7 @@ namespace Cubuild
             // opaque full cubes. Fluids, cutouts, glass, partial shapes, and edits keep the exact
             // existing mesh so their special geometry and player-built detail cannot disappear.
             if (LodSettings.SurfaceLodEnabled && targetLayer == ChunkManager.GroundLayer && !chunk.HasRuntimeEdits
-                && !hasWater && !hasLava && !hasCross && !hasSpecial && !hasNonOpaque)
+                && !hasWater && !hasLava && !hasCross && !hasSpecial && !hasMirror && !hasNonOpaque)
             {
                 surfaceLod = BuildSurfaceLod(chunk, chunkLookup, lighting, columnTop, columnTopBlock, biomeIdAt);
             }
@@ -412,6 +413,10 @@ namespace Cubuild
 
             // Special-solid pass: slabs and stairs render as partial boxes (not full cubes).
             if (hasSpecial) EmitSpecialFaces(chunk, chunkLookup, lighting, mesh, topSolidLocalY);
+
+            // Mirrors stay one quad per cell so the renderer can select a small number of
+            // visible faces for its costlier fancy-reflection prototype.
+            if (hasMirror) EmitMirrorFaces(chunk, chunkLookup, lighting, mesh, topSolidLocalY);
 
             return mesh;
         }
@@ -1209,7 +1214,29 @@ namespace Cubuild
                 var src = texOverride ?? def.FaceTexture(normal);
                 mesh.Add(new MeshFace(p0, p1, p2, p3, src, normal, new Point3D(wx, wy, wz), (float)shade, 1, 1,
                     skyLight, blockLight, alpha, false, textureRotation,
-                    customAtlas: BlockRegistry.IsCustom(blockId), atlasPage: BlockRegistry.FaceAtlasPage(blockId, normal)));
+                    customAtlas: BlockRegistry.IsCustom(blockId), atlasPage: BlockRegistry.FaceAtlasPage(blockId, normal),
+                    isMirror: BlockRegistry.IsMirror(blockId)));
+            }
+        }
+
+        private static void EmitMirrorFaces(Chunk chunk, Dictionary<ChunkCoordinates, Chunk> lookup,
+            ChunkLighting lighting, List<MeshFace> mesh, int maxY)
+        {
+            byte[] raw = chunk.RawBlocks;
+            int height = chunk.Height;
+            for (int x = 0; x < chunk.Width; x++)
+            {
+                for (int z = 0; z < chunk.Depth; z++)
+                {
+                    int column = (x * chunk.Depth + z) * height;
+                    for (int y = 0; y <= maxY; y++)
+                    {
+                        int id = raw[column + y];
+                        if (!BlockRegistry.IsMirror(id)) continue;
+                        EmitBox(lookup, lighting, mesh, chunk.OriginX + x, chunk.OriginY + y,
+                            chunk.OriginZ + z, id, 0, 0, 0, 1, 1, 1);
+                    }
+                }
             }
         }
 
@@ -1515,7 +1542,8 @@ namespace Cubuild
                     mesh.Add(new MeshFace(corners[0], corners[1], corners[2], corners[3], src, axisNormal, blockPos,
                         (float)shade, tileWidth, tileHeight, entrySkyLight, entryBlockLight, alpha,
                          biomeHillsGreenTint: entryBiomeHillsGreenTint, customAtlas: BlockRegistry.IsCustom(entryType),
-                         atlasPage: BlockRegistry.FaceAtlasPage(entryType, axisNormal)));
+                         atlasPage: BlockRegistry.FaceAtlasPage(entryType, axisNormal),
+                         isMirror: BlockRegistry.IsMirror(entryType)));
 
                     // zero-out mask
                     for (int aOff = 0; aOff < w; aOff++)

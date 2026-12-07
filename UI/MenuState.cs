@@ -129,6 +129,8 @@ namespace Cubuild
         public bool SelectedPixelatedUpscale;
         /// <summary>Set when the low-res filter radio changed; Program applies it.</summary>
         public bool PixelFilterChanged;
+        public bool SelectedFancyReflections;
+        public bool FancyReflectionsChanged;
 
         public void ResetFlags()
         {
@@ -152,6 +154,7 @@ namespace Cubuild
             MouseSensitivityChanged = false;
             ResolutionScaleChanged = false;
             PixelFilterChanged = false;
+            FancyReflectionsChanged = false;
         }
 
         private static byte[] CreateDefaultCustomPixels()

@@ -1637,6 +1637,17 @@ namespace Cubuild.Renderer
                 ImGui.Separator();
                 ImGui.Spacing();
 
+                bool fancyReflections = m.SelectedFancyReflections;
+                if (ImGui.Checkbox("Fancy Reflections", ref fancyReflections))
+                {
+                    m.SelectedFancyReflections = fancyReflections;
+                    m.FancyReflectionsChanged = true;
+                }
+                ImGui.TextWrapped("Prototype: higher-cost screen-space reflections. Planar-camera rendering is staged; up to 3 visible faces receive extra taps, with all other faces using the cheaper pixelated fallback.");
+                ImGui.Spacing();
+                ImGui.Separator();
+                ImGui.Spacing();
+
                 // ---- Mouse sensitivity ----
                 ImGui.TextColored(new Vector4(0.85f, 0.85f, 0.85f, 1f), $"Mouse Sensitivity ({m.SelectedMouseSensitivity:0.00})");
                 float sens = m.SelectedMouseSensitivity;

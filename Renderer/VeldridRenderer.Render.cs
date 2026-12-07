@@ -500,7 +500,15 @@ namespace Cubuild.Renderer
             // still draws at native res so menus stay crisp. At full scale this is a no-op and
             // everything draws straight to the swapchain as before.
             bool scaled = _scaleFramebuffer != null;
-            var worldFramebuffer = scaled ? _scaleFramebuffer! : _sc.Framebuffer;
+            if (HasMirrorFaces)
+            {
+                var target = scaled ? _scaleFramebuffer! : _sc.Framebuffer;
+                var colorFormat = target.OutputDescription.ColorAttachments[0].Format;
+                var depthFormat = target.OutputDescription.DepthAttachment!.Value.Format;
+                EnsureMirrorTargets(target.Width, target.Height, colorFormat, depthFormat, scaled);
+            }
+            var worldFramebuffer = scaled ? _scaleFramebuffer!
+                : HasMirrorFaces ? _mirrorWorldFramebuffer! : _sc.Framebuffer;
             cl.SetFramebuffer(worldFramebuffer);
             cl.SetFullViewport(0);
             // Clear to the FOG color (0xC0D8FF dimmed by the celestial angle), matching the sky
@@ -624,6 +632,7 @@ namespace Cubuild.Renderer
                     SortPassBackToFront(SortPassGlassTint, _glassDrawCommands);
                     DrawWorldPass(cl, _glassDrawCommands, _glassIndirectScratch, _translucentPipeline, ref _glassCullData);
                 }
+                DrawMirrorReflections(cl, scaled);
                 // All passes have now had a chance to refill their cull data this frame.
                 _gpuCullDataDirty = false;
             }
@@ -647,6 +656,10 @@ namespace Cubuild.Renderer
                 cl.SetFramebuffer(_sc.Framebuffer);
                 cl.SetFullViewport(0);
                 BlitScaled(cl);
+            }
+            else if (HasMirrorFaces)
+            {
+                BlitMirrorWorld(cl);
             }
             DrawVignette(cl);
             DrawCrosshair(cl);

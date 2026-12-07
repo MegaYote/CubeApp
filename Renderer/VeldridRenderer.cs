@@ -25,6 +25,16 @@ namespace Cubuild.Renderer
         private TextureView _scaleColorView;
         private Texture _scaleDepthTexture;
         private Framebuffer _scaleFramebuffer;
+        private Texture? _mirrorWorldColorTexture;
+        private Texture? _mirrorWorldDepthTexture;
+        private Framebuffer? _mirrorWorldFramebuffer;
+        private Texture? _mirrorSceneTexture;
+        private TextureView? _mirrorSceneView;
+        private ResourceSet? _mirrorSceneSet;
+        private ResourceSet? _mirrorBlitResourceSet;
+        private uint _mirrorTargetWidth;
+        private uint _mirrorTargetHeight;
+        private PixelFormat _mirrorTargetFormat;
         private Pipeline _blitPipeline;
         private Pipeline _vignettePipeline;
         private ResourceLayout _blitLayout;
@@ -94,6 +104,11 @@ namespace Cubuild.Renderer
         // the glass tint over whatever is behind it - so water behind glass stays visible through
         // the transparent panes while the opaque frames (drawn in the glass pass) still occlude.
         private Pipeline _translucentPipeline;
+        private Pipeline? _mirrorPipeline;
+        private ResourceLayout? _mirrorSceneLayout;
+        private Sampler? _mirrorSceneSampler;
+        private DeviceBuffer? _mirrorSettingsBuffer;
+        private readonly float[] _mirrorSettings = new float[16];
         private Pipeline _highlightPipeline;
         private DeviceBuffer _highlightVertexBuffer;
         private DeviceBuffer _highlightIndexBuffer;
@@ -971,13 +986,15 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
             public uint TransparentNonTopIndexCount { get; }
             public uint[] SurfaceLodVertices { get; }
             public ushort[] SurfaceLodIndices { get; }
+            public MirrorFaceDescriptor[] MirrorFaces { get; }
 
             public PendingUpload(ChunkManager sourceManager, Cubuild.Chunk sourceChunk, int meshVersion,
                 long meshInputRevision, long worldGeneration, Cubuild.ChunkCoordinates coord,
                 uint[] vertices, ushort[] indices,
                 uint[] cutoutVertices, ushort[] cutoutIndices, uint[] glassVertices, ushort[] glassIndices,
                 uint[] transparentVertices, ushort[] transparentIndices, uint transparentNonTopIndexCount,
-                uint[]? surfaceLodVertices = null, ushort[]? surfaceLodIndices = null)
+                uint[]? surfaceLodVertices = null, ushort[]? surfaceLodIndices = null,
+                MirrorFaceDescriptor[]? mirrorFaces = null)
             {
                 SourceManager = sourceManager;
                 SourceChunk = sourceChunk;
@@ -996,6 +1013,7 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
                 TransparentNonTopIndexCount = transparentNonTopIndexCount;
                 SurfaceLodVertices = surfaceLodVertices ?? Array.Empty<uint>();
                 SurfaceLodIndices = surfaceLodIndices ?? Array.Empty<ushort>();
+                MirrorFaces = mirrorFaces ?? Array.Empty<MirrorFaceDescriptor>();
             }
         }
 
@@ -1006,7 +1024,7 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
 
             _projViewBuffer = _gd.ResourceFactory.CreateBuffer(new BufferDescription(80, BufferUsage.UniformBuffer | BufferUsage.Dynamic));
             _projViewLayout = _gd.ResourceFactory.CreateResourceLayout(new ResourceLayoutDescription(
-                new ResourceLayoutElementDescription("ProjectionView", ResourceKind.UniformBuffer, ShaderStages.Vertex)));
+                new ResourceLayoutElementDescription("ProjectionView", ResourceKind.UniformBuffer, ShaderStages.Vertex | ShaderStages.Fragment)));
             _projViewSet = _gd.ResourceFactory.CreateResourceSet(new ResourceSetDescription(_projViewLayout, _projViewBuffer));
 
             // Load atlas texture into a GPU texture (no GDI+/System.Drawing dependency).
@@ -1241,6 +1259,11 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
             _scaleColorView?.Dispose();
             _scaleDepthTexture?.Dispose();
             _scaleFramebuffer?.Dispose();
+            DisposeMirrorTargets();
+            _mirrorPipeline?.Dispose();
+            _mirrorSceneLayout?.Dispose();
+            _mirrorSceneSampler?.Dispose();
+            _mirrorSettingsBuffer?.Dispose();
             _blitResourceSet?.Dispose();
             _blitPipeline?.Dispose();
             _vignettePipeline?.Dispose();
@@ -1420,7 +1443,7 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
             var upload = new PendingUpload(sourceManager, sourceChunk, meshVersion,
                 meshInputRevision, worldGeneration,
                 coords, vArr, iArr, cvArr, ciArr, gvArr, giArr, tvArr, tiArr,
-                transNonTopIndexCount, lodVertices, lodIndices);
+                transNonTopIndexCount, lodVertices, lodIndices, BuildMirrorFaceDescriptors(faces));
             // Mesh conversion can take long enough for an edit or world reset to happen. Check
             // again at the actual enqueue point while holding the same lock as mesh invalidation.
             lock (sourceChunk.MeshLock)
@@ -1580,7 +1603,12 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
                 float alpha = f.Alpha;
                 uint alphaMode;
                 uint alphaByte;
-                if (alpha >= 1f)
+                if (f.IsMirror)
+                {
+                    alphaMode = 3u; // opaque mirror material; the mirror-only pass overlays it later
+                    alphaByte = 255;
+                }
+                else if (alpha >= 1f)
                 {
                     alphaMode = 0;   // opaque
                     alphaByte = 255;
@@ -2136,6 +2164,7 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
             while (_pendingPriorityUploads.TryDequeue(out _)) { }
             while (_pendingRemovals.TryDequeue(out _)) { }
             _appliedMeshVersions.Clear();
+            _mirrorFacesByChunk.Clear();
 
             // Any growth copy queued before the reset describes old-world contents. Do not record
             // it into buffers whose tails are about to restart at zero. Dispose only superseded

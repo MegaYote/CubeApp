@@ -1370,6 +1370,15 @@
       "side": "9,9",
       "toolRequired": true,
       "toolType": "pickaxe"
+    },
+    {
+      "id": "mirror",
+      "displayName": "Mirror",
+      "material": "misc",
+      "mirror": true,
+      "texture": "0,5",
+      "mapColor": "#AEBAC4",
+      "hardness": 2.5
     }
   ]
 }
