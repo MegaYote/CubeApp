@@ -492,6 +492,7 @@ namespace Cubuild.Renderer
                 _drawCommandsDirty = false;
             }
 
+            TryDumpMirrorTargets();
             var cl = _commandList;
             cl.Begin();
 

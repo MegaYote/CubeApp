@@ -35,7 +35,8 @@ namespace Cubuild
                 if (VeldridRenderer.MirrorSettingsFloatCount != 32
                     || VeldridRenderer.MirrorSettingsMatrixOffset != 16
                     || VeldridRenderer.MirrorSettingsBufferSizeBytes != 128
-                    || VeldridRenderer.PlanarMirrorSampleSize != 128
+                    || VeldridRenderer.PlanarMirrorMinSize < 32
+                    || VeldridRenderer.PlanarMirrorResolutionDivisor < 1
                     || VeldridRenderer.MirrorAlphaMode != 3u
                     || VeldridRenderer.MirrorAlphaSentinel >= -250f)
                     throw new Exception("mirror shader/resource packing");
@@ -134,12 +135,10 @@ namespace Cubuild
                 if (end < 0) throw new Exception("mirror shader source terminator");
                 string fragmentSource = sourceFile[start..end];
                 if (!fragmentSource.Contains("binding=3) uniform texture2D uMirrorFallbackScene", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("screenReflection(samplePoint, reflected)", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("reflectedColor = vec3(0.085, 0.095, 0.115)", StringComparison.Ordinal)
                     || !fragmentSource.Contains("floor(uv * 16.0)", StringComparison.Ordinal)
                     || !fragmentSource.Contains("reflectedProjView * vec4(samplePoint, 1.0)", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("selectedCount > 2", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("uMirrorFrameAtlas", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("mirrorUv).a > 0.5", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("mirrorOptions.x > 0.5", StringComparison.Ordinal)
                     || !fragmentSource.Contains("tryScreenReflection(point, ray, 16.0", StringComparison.Ordinal)
                     || fragmentSource.Contains("for (", StringComparison.Ordinal)
                     || fragmentSource.Contains("for(", StringComparison.Ordinal))

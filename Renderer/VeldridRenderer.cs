@@ -34,6 +34,8 @@ namespace Cubuild.Renderer
         private ResourceSet? _mirrorBlitResourceSet;
         private uint _mirrorTargetWidth;
         private uint _mirrorTargetHeight;
+        private uint _mirrorPlanarWidth;
+        private uint _mirrorPlanarHeight;
         private PixelFormat _mirrorTargetFormat;
         private Pipeline _blitPipeline;
         private Pipeline _vignettePipeline;
