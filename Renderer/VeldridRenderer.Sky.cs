@@ -125,7 +125,8 @@ namespace Cubuild.Renderer
             _skyFogParams[21] = 0.85f;
             _skyFogParams[22] = 0.55f;
             // Aurora intensity: inverted sky-brightness (night) -> strongest at night, ~0 at noon.
-            _skyFogParams[23] = (1f - _nightSkyDim) * 0.9f;
+            // Only every seventh night has an aurora at all; the night factor fades it in/out.
+            _skyFogParams[23] = IsAuroraNight(_hud.WorldTime) ? (1f - _nightSkyDim) * 0.9f : 0f;
             _skyFogParams[24] = (float)_mirrorColorClock.Elapsed.TotalSeconds * 0.35f;
             _skyFogParams[25] = 0f;
             _skyFogParams[26] = 0f;
@@ -206,6 +207,21 @@ namespace Cubuild.Renderer
             long cycleIndex = nonnegativeTime / dayLengthTicks;
             long timeOfDay = nonnegativeTime % dayLengthTicks;
             return cycleIndex + (timeOfDay >= 18000 ? 1L : 0L);
+        }
+
+        /// <summary>True only on every seventh night. A "night" runs from evening through dawn:
+        /// times before tick 6000 belong to the previous day's night, so eligibility never flips
+        /// at midnight (tick 18000) or at the day rollover. The boundary at tick 6000 sits in the
+        /// full-brightness plateau where the night factor is ~0, so the aurora fades in and out
+        /// with dusk instead of popping.</summary>
+        internal static bool IsAuroraNight(long worldTime)
+        {
+            const long dayLengthTicks = 24000;
+            long nonnegativeTime = Math.Max(0L, worldTime);
+            long dayIndex = nonnegativeTime / dayLengthTicks;
+            long timeOfDay = nonnegativeTime % dayLengthTicks;
+            long nightIndex = timeOfDay >= 6000 ? dayIndex : dayIndex - 1;
+            return ((nightIndex % 7) + 7) % 7 == 0;
         }
 
         // Day/night dimming. The world light multiplier follows the night-dim level (0..11, how

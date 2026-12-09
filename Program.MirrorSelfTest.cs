@@ -54,6 +54,14 @@ namespace Cubuild
                 ValidateWorldDiscoShaderCompiles();
                 ValidateHeldDiscoShaderCompiles();
                 ValidateSkyFragmentCompiles();
+                if (!VeldridRenderer.IsAuroraNight(17000)                 // night 0, evening
+                    || !VeldridRenderer.IsAuroraNight(19000)             // night 0, past midnight: same night
+                    || !VeldridRenderer.IsAuroraNight(24000 + 2000)      // night 0, before dawn: same night
+                    || VeldridRenderer.IsAuroraNight(24000 + 17000)      // night 1
+                    || VeldridRenderer.IsAuroraNight(2 * 24000 + 2000)   // night 1, before dawn
+                    || !VeldridRenderer.IsAuroraNight(7 * 24000 + 17000) // night 7
+                    || VeldridRenderer.IsAuroraNight(6 * 24000 + 17000)) // night 6
+                    throw new Exception("aurora night cycle (every 7th night)");
 
                 BlockRegistry.LoadDefault();
                 int mirrorId = BlockRegistry.GetId("mirror");
