@@ -131,6 +131,7 @@ namespace Cubuild.Renderer
             _skyFogParams[26] = 0f;
             _skyFogParams[27] = 0f;
             _gd.UpdateBuffer(_skyFogBuffer, 0, _skyFogParams);
+            DiscoLog($"aurora nightSkyDim={_nightSkyDim:0.0000} auroraIntensity={_skyFogParams[23]:0.0000} auroraPhase={_skyFogParams[24]:0.0000} worldTime={_hud.WorldTime}");
         }
 
         private static int PositiveModulo(int value, int modulus)

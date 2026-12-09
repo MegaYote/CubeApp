@@ -2200,6 +2200,26 @@ layout(set=0, binding=0) uniform SkyFog {
     vec4 auroraTime;   // xyz = drifting phase, w unused
 };
 layout(location=0) out vec4 outColor;
+float auroraHash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float auroraNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(auroraHash(i), auroraHash(i + vec2(1.0, 0.0)), u.x),
+               mix(auroraHash(i + vec2(0.0, 1.0)), auroraHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float auroraFbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+        v += a * auroraNoise(p);
+        p = p * 2.03 + vec2(19.7, 7.3);
+        a *= 0.5;
+    }
+    return v;
+}
 void main() {
     // The vertex ray vectors are intentionally unnormalized: affine interpolation across either
     // triangle reconstructs the same ray at a given clip-space coordinate, avoiding a diagonal
@@ -2218,28 +2238,63 @@ void main() {
         col = mix(skyBottom.rgb, fogColor.rgb, underBlend);
     }
 
-    // Aurora borealis: additive curtain glow over the night sky. Flowing ribbons drift with a
-    // phase and soften with elevation, so the night sky gets its own light instead of pure black.
+    // Aurora borealis: three irregular curtains ringing the whole azimuth. Large-scale FBM
+    // fields sampled through the azimuth circle (seamless, and always in the atan() range)
+    // warp each band's height, ragged edge, width and active segments; the fields drift in
+    // opposing directions over time so the shapes churn instead of repeating a sine pattern.
+    // Each band has a sharp lower border with a diffuse top, noise-bent rays, a slow pulsing
+    // gain, and a green-to-violet colour gradient that pinks up in the most active patches.
     vec3 auroraCol = vec3(0.0);
     if (aurora.w > 0.0) {
         float elevation = viewDir.y;
         float azim = atan(viewDir.x, viewDir.z);
+        // Pixelate to match the voxel style: snap the direction inputs to a coarse angular
+        // grid so every term below (noise fields, band profile, rays, gradient) is constant
+        // per cell and the curtains render as chunky blocks instead of smooth gradients.
+        // Snapping in world direction (not screen space) keeps the cells stable as the
+        // camera moves, like a texture painted on the sky dome.
+        float pixelStep = 0.012;
+        elevation = floor(elevation / pixelStep + 0.5) * pixelStep;
+        azim = floor((azim + 3.14159265) / pixelStep + 0.5) * pixelStep - 3.14159265;
+        float t = auroraTime.x;
+        float horizonFade = smoothstep(0.02, 0.18, elevation);
+        vec2 circ = vec2(cos(azim), sin(azim));
+        float warp = auroraFbm(circ * 1.7 + vec2(t * 0.055, -t * 0.038));
+        float activ = auroraFbm(circ * 3.1 + vec2(-t * 0.041, t * 0.062) + 7.3);
+        float fine = auroraFbm(circ * 7.0 + vec2(t * 0.09, t * 0.05) + 3.1);
         vec3 col = vec3(0.0);
         for (int b = 0; b < 3; b++) {
-            float phase = auroraTime.x * 0.8 + float(b) * 2.09;
-            float width = 0.15 - 0.02 * float(b);
-            float center = phase + float(b) * 0.9;
-            float d = abs(azim - center);
-            float core = exp(-(d / width) * (d / width));
-            float span = abs(elevation) / max(1.0 - width, 0.01);
-            float v = core * exp(-(span * span) * 2.5);
-            vec3 ribbonColor = vec3(
-                0.30 + 0.10 * float(b) + 0.10 * sin(auroraTime.x + float(b) * 2.0),
-                0.90 - 0.10 * float(b) + 0.10 * cos(auroraTime.x + float(b) * 2.0),
-                0.60 + 0.10 * float(b) + 0.10 * sin(auroraTime.x * 1.7 + float(b) * 2.0));
-            col += ribbonColor * v * aurora.w * pow(clamp(elevation, -0.2, 1.0), 2.0) * 8.0;
+            float fb = float(b);
+            float bandCenter = 0.32 + fb * 0.14
+                + (warp - 0.47) * 0.34
+                + (fine - 0.47) * 0.12
+                + 0.04 * sin(azim * 3.0 - t * (0.35 + fb * 0.16) + fb * 2.4);
+            float de = elevation - bandCenter + (activ - 0.47) * 0.08;
+            float width = (0.16 - fb * 0.02) * (0.65 + 0.8 * activ);
+            float sigma = de < 0.0 ? width * 0.55 : width * 1.25;
+            float profile = exp(-(de / sigma) * (de / sigma));
+            float rays = 0.60 + 0.40 * sin(azim * 26.0 + warp * 9.0 + fine * 5.0 - t * (1.2 + fb * 0.5) + fb * 1.9);
+            rays *= 0.55 + 0.75 * fine;
+            float gain = 0.45 + 0.55 * (0.5 + 0.5 * sin(t * (0.10 + fb * 0.045) + fb * 2.4));
+            float activity = 0.22 + 1.25 * activ;
+            float grad = clamp(de * 2.5 + 0.5, 0.0, 1.0);
+            vec3 ribbonColor = mix(vec3(0.15, 1.0, 0.45), vec3(0.10, 0.90, 0.75), smoothstep(0.0, 0.55, grad));
+            ribbonColor = mix(ribbonColor, vec3(0.55, 0.25, 0.95), smoothstep(0.55, 1.0, grad));
+            ribbonColor = mix(ribbonColor, vec3(0.90, 0.30, 0.70), smoothstep(0.55, 0.9, activ) * 0.35 * smoothstep(0.4, 1.0, grad));
+            float ed = (de + width * 0.35) / (width * 0.20);
+            ribbonColor += vec3(0.35, 0.10, 0.45) * exp(-ed * ed) * 0.6;
+            col += ribbonColor * profile * rays * gain * activity * aurora.w * horizonFade * 0.70;
         }
         auroraCol = col;
+        // Ambient green haze: a broad diffuse wash centred on the middle curtain, brightened
+        // by the same activity field so it glows most where the aurora is active while still
+        // filling the gaps between ribbons like the original aurora pass did. Uses the
+        // snapped inputs above, so it stays pixelated with the curtains, and its peak is
+        // kept well below the curtain cores so it complements rather than covers them.
+        float hazeCenter = 0.46 + (warp - 0.47) * 0.34 + (fine - 0.47) * 0.12;
+        float hd = elevation - hazeCenter;
+        float haze = exp(-(hd / 0.55) * (hd / 0.55));
+        auroraCol += vec3(0.08, 0.42, 0.20) * haze * (0.55 + 0.45 * activ) * aurora.w * horizonFade * 0.45;
     }
     col = col + auroraCol;
 
