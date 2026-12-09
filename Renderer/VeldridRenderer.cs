@@ -157,7 +157,7 @@ namespace Cubuild.Renderer
         private DeviceBuffer _skyFogBuffer;
         private ResourceLayout _skyFogLayout;
         private ResourceSet _skyFogSet;
-        private readonly float[] _skyFogParams = new float[20]; // fogColor(4)+weatherFogStrength(2)+sunDirectionTwilight(4)+skyTop(4)+skyBottom(4)
+        private readonly float[] _skyFogParams = new float[28]; // fogColor(4)+weatherFogStrength(2)+sunDirectionTwilight(4)+skyTop(4)+skyBottom(4)+aurora(4)+auroraTime(4)
         // Retained for stars, galaxies, and sun/moon; the background quad writes clip coordinates
         // directly and uses the camera basis below to reconstruct its world-space rays.
         private DeviceBuffer _skyMatrixBuffer;

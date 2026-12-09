@@ -53,6 +53,7 @@ namespace Cubuild
                 ValidateMirrorShaderCompiles();
                 ValidateWorldDiscoShaderCompiles();
                 ValidateHeldDiscoShaderCompiles();
+                ValidateSkyFragmentCompiles();
 
                 BlockRegistry.LoadDefault();
                 int mirrorId = BlockRegistry.GetId("mirror");
@@ -221,6 +222,37 @@ namespace Cubuild
                 using var d3dShader = graphicsDevice.ResourceFactory.CreateFromSpirv(
                     new ShaderDescription(ShaderStages.Fragment, compiled.SpirvBytes, "main"));
                 Console.WriteLine("PASS headless D3D11 held disco fragment shader compilation");
+            }
+
+            static void ValidateSkyFragmentCompiles()
+            {
+                string sourcePath = Path.Combine(Environment.CurrentDirectory, "Renderer", "VeldridRenderer.Pipelines.cs");
+                string sourceFile = File.ReadAllText(sourcePath);
+                const string rayMarker = "layout(location=0) in vec3 vRayDirection;";
+                int rayIdx = sourceFile.IndexOf(rayMarker, StringComparison.Ordinal);
+                if (rayIdx < 0) throw new Exception("sky shader source marker");
+                string beforeRay = sourceFile.Substring(0, rayIdx);
+                int start = beforeRay.LastIndexOf("#version 450");
+                if (start < 0) throw new Exception("sky shader source marker");
+                int end = sourceFile.IndexOf("\";", start, StringComparison.Ordinal);
+                if (end < 0) throw new Exception("sky shader source terminator");
+                string fragmentSource = sourceFile[start..end];
+                if (!fragmentSource.Contains("vec4 aurora;", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("if (aurora.w > 0.0)", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("col = col + auroraCol;", StringComparison.Ordinal))
+                    throw new Exception("aurora sky shader contract");
+                var compiled = SpirvCompilation.CompileGlslToSpirv(fragmentSource, "main",
+                    ShaderStages.Fragment, GlslCompileOptions.Default);
+                if (compiled.SpirvBytes.Length == 0) throw new Exception("sky fragment shader compilation");
+
+                if (!GraphicsDevice.IsBackendSupported(GraphicsBackend.Direct3D11))
+                    throw new Exception("D3D11 sky shader selftest requires a supported Direct3D 11 device");
+                var options = new GraphicsDeviceOptions(false, PixelFormat.D24_UNorm_S8_UInt, false,
+                    ResourceBindingModel.Improved, true, true);
+                using var graphicsDevice = GraphicsDevice.CreateD3D11(options);
+                using var d3dShader = graphicsDevice.ResourceFactory.CreateFromSpirv(
+                    new ShaderDescription(ShaderStages.Fragment, compiled.SpirvBytes, "main"));
+                Console.WriteLine("PASS headless D3D11 aurora sky fragment shader compilation");
             }
 
             static void ValidateProjectionAndFaceSelection()

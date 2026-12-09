@@ -97,7 +97,8 @@ namespace Cubuild.Renderer
             _gd.UpdateBuffer(_fogBuffer, 0, _fogParams);
 
             // Carry weather haze strength in the existing (previously unused) SkyFog vec2 while
-            // retaining the same 80-byte uniform packing and all later field offsets.
+            // retaining the same uniform packing and all later field offsets. The block now ends
+            // with the aurora fields (indices 20..27) at the same 16-byte-aligned offsets.
             _skyFogParams[0] = fogR;
             _skyFogParams[1] = fogG;
             _skyFogParams[2] = fogB;
@@ -119,6 +120,16 @@ namespace Cubuild.Renderer
             _skyFogParams[17] = fogG * 0.2f + 0.04f;
             _skyFogParams[18] = fogB * 0.6f + 0.1f;
             _skyFogParams[19] = 1f;
+            // Aurora borealis: base color + drifting phase + intensity (night-scaled).
+            _skyFogParams[20] = 0.30f;
+            _skyFogParams[21] = 0.85f;
+            _skyFogParams[22] = 0.55f;
+            // Aurora intensity: inverted sky-brightness (night) -> strongest at night, ~0 at noon.
+            _skyFogParams[23] = (1f - _nightSkyDim) * 0.9f;
+            _skyFogParams[24] = (float)_mirrorColorClock.Elapsed.TotalSeconds * 0.35f;
+            _skyFogParams[25] = 0f;
+            _skyFogParams[26] = 0f;
+            _skyFogParams[27] = 0f;
             _gd.UpdateBuffer(_skyFogBuffer, 0, _skyFogParams);
         }
 
