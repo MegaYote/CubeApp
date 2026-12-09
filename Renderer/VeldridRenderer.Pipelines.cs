@@ -2224,18 +2224,22 @@ void main() {
     if (aurora.w > 0.0) {
         float elevation = viewDir.y;
         float azim = atan(viewDir.x, viewDir.z);
-        float bands = 0.0;
+        vec3 col = vec3(0.0);
         for (int b = 0; b < 3; b++) {
-            float phase = auroraTime.x * 0.6 + float(b) * 2.09;
-            float width = 0.30 - 0.08 * float(b);
-            float center = phase + float(b) * 0.7;
+            float phase = auroraTime.x * 0.8 + float(b) * 2.09;
+            float width = 0.12 - 0.015 * float(b);
+            float center = phase + float(b) * 0.9;
             float d = abs(azim - center);
-            float ribbon = exp(-(d * d) / (width * width));
+            float core = exp(-(d / width) * (d / width));
             float span = abs(elevation) / max(1.0 - width, 0.01);
-            bands += ribbon * exp(-(span * span) * 3.0);
+            float v = core * exp(-(span * span) * 2.0);
+            vec3 ribbonColor = vec3(
+                0.25 + 0.10 * float(b) + 0.10 * sin(auroraTime.x + float(b) * 2.0),
+                0.85 - 0.10 * float(b) + 0.10 * cos(auroraTime.x + float(b) * 2.0),
+                0.55 + 0.10 * float(b) + 0.10 * sin(auroraTime.x * 1.7 + float(b) * 2.0));
+            col += ribbonColor * v * aurora.w * pow(clamp(elevation, -0.2, 1.0), 2.0) * 0.6;
         }
-        float intensity = aurora.w * pow(clamp(elevation, -0.2, 1.0), 2.0) * (0.45 + 0.55 * bands);
-        auroraCol = aurora.xyz * intensity * 1.6;
+        auroraCol = col;
     }
     col = col + auroraCol;
 
