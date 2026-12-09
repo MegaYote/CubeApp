@@ -2227,17 +2227,17 @@ void main() {
         vec3 col = vec3(0.0);
         for (int b = 0; b < 3; b++) {
             float phase = auroraTime.x * 0.8 + float(b) * 2.09;
-            float width = 0.12 - 0.015 * float(b);
+            float width = 0.15 - 0.02 * float(b);
             float center = phase + float(b) * 0.9;
             float d = abs(azim - center);
             float core = exp(-(d / width) * (d / width));
             float span = abs(elevation) / max(1.0 - width, 0.01);
-            float v = core * exp(-(span * span) * 2.0);
+            float v = core * exp(-(span * span) * 2.5);
             vec3 ribbonColor = vec3(
-                0.25 + 0.10 * float(b) + 0.10 * sin(auroraTime.x + float(b) * 2.0),
-                0.85 - 0.10 * float(b) + 0.10 * cos(auroraTime.x + float(b) * 2.0),
-                0.55 + 0.10 * float(b) + 0.10 * sin(auroraTime.x * 1.7 + float(b) * 2.0));
-            col += ribbonColor * v * aurora.w * pow(clamp(elevation, -0.2, 1.0), 2.0) * 2.2;
+                0.30 + 0.10 * float(b) + 0.10 * sin(auroraTime.x + float(b) * 2.0),
+                0.90 - 0.10 * float(b) + 0.10 * cos(auroraTime.x + float(b) * 2.0),
+                0.60 + 0.10 * float(b) + 0.10 * sin(auroraTime.x * 1.7 + float(b) * 2.0));
+            col += ribbonColor * v * aurora.w * pow(clamp(elevation, -0.2, 1.0), 2.0) * 3.5;
         }
         auroraCol = col;
     }
