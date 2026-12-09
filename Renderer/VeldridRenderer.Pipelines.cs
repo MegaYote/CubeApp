@@ -2218,22 +2218,24 @@ void main() {
         col = mix(skyBottom.rgb, fogColor.rgb, underBlend);
     }
 
-    // Aurora borealis: additive curtain glow over the night sky. Bands drift with a phase and
-    // fall off with elevation, so the night sky gets its own light instead of pure black.
+    // Aurora borealis: additive curtain glow over the night sky. Flowing ribbons drift with a
+    // phase and soften with elevation, so the night sky gets its own light instead of pure black.
     vec3 auroraCol = vec3(0.0);
     if (aurora.w > 0.0) {
         float elevation = viewDir.y;
         float azim = atan(viewDir.x, viewDir.z);
         float bands = 0.0;
         for (int b = 0; b < 3; b++) {
-            float phase = auroraTime.x * 0.35 + float(b) * 2.09;
-            float band = sin(azim * 6.0 + phase + float(b) * 1.7) * 0.5 + 0.5;
-            float width = 0.35 - 0.12 * float(b);
+            float phase = auroraTime.x * 0.6 + float(b) * 2.09;
+            float width = 0.30 - 0.08 * float(b);
+            float center = phase + float(b) * 0.7;
+            float d = abs(azim - center);
+            float ribbon = exp(-(d * d) / (width * width));
             float span = abs(elevation) / max(1.0 - width, 0.01);
-            bands += band * exp(-pow(span * span, 2.0) * 6.0);
+            bands += ribbon * exp(-(span * span) * 3.0);
         }
-        float intensity = aurora.w * pow(clamp(elevation, -0.2, 1.0), 2.0) * (0.55 + 0.45 * bands);
-        auroraCol = aurora.xyz * intensity * 0.5;
+        float intensity = aurora.w * pow(clamp(elevation, -0.2, 1.0), 2.0) * (0.45 + 0.55 * bands);
+        auroraCol = aurora.xyz * intensity * 1.6;
     }
     col = col + auroraCol;
 
