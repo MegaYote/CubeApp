@@ -54,14 +54,25 @@ namespace Cubuild
                 ValidateWorldDiscoShaderCompiles();
                 ValidateHeldDiscoShaderCompiles();
                 ValidateSkyFragmentCompiles();
-                if (!VeldridRenderer.IsAuroraNight(17000)                 // night 0, evening
-                    || !VeldridRenderer.IsAuroraNight(19000)             // night 0, past midnight: same night
-                    || !VeldridRenderer.IsAuroraNight(24000 + 2000)      // night 0, before dawn: same night
-                    || VeldridRenderer.IsAuroraNight(24000 + 17000)      // night 1
-                    || VeldridRenderer.IsAuroraNight(2 * 24000 + 2000)   // night 1, before dawn
-                    || !VeldridRenderer.IsAuroraNight(7 * 24000 + 17000) // night 7
-                    || VeldridRenderer.IsAuroraNight(6 * 24000 + 17000)) // night 6
-                    throw new Exception("aurora night cycle (every 7th night)");
+                const int auroraSeed = 12345;
+                if (!VeldridRenderer.IsAuroraNight(17000, auroraSeed)                 // night 0, evening (guaranteed)
+                    || !VeldridRenderer.IsAuroraNight(19000, auroraSeed)             // night 0, past midnight: same night
+                    || !VeldridRenderer.IsAuroraNight(24000 + 2000, auroraSeed)      // night 0, before dawn: same night
+                    || VeldridRenderer.IsAuroraNight(24000 + 17000, auroraSeed)      // night 1: unlucky for this seed
+                    || VeldridRenderer.IsAuroraNight(2 * 24000 + 2000, auroraSeed)   // night 1, before dawn
+                    || !VeldridRenderer.IsAuroraNight(7 * 24000 + 17000, auroraSeed) // night 7 (guaranteed)
+                    || VeldridRenderer.IsAuroraNight(6 * 24000 + 17000, auroraSeed)  // night 6: unlucky for this seed
+                    || !VeldridRenderer.IsAuroraNight(24 * 24000 + 17000, auroraSeed) // night 24: lucky 10% roll for this seed
+                    || !VeldridRenderer.IsAuroraNight(25 * 24000 + 2000, auroraSeed)) // night 24, before dawn: same lucky night
+                    throw new Exception("aurora night cycle (every 7th night + lucky 10%)");
+                int luckyNights = 0;
+                for (long night = 1; night < 7000; night++)
+                {
+                    if (night % 7 != 0 && VeldridRenderer.IsAuroraNight(night * 24000 + 18000, auroraSeed))
+                        luckyNights++;
+                }
+                if (luckyNights < 480 || luckyNights > 720)
+                    throw new Exception($"aurora lucky-night rate out of range: {luckyNights}/6000");
 
                 BlockRegistry.LoadDefault();
                 int mirrorId = BlockRegistry.GetId("mirror");
