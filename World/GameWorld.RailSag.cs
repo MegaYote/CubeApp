@@ -54,6 +54,10 @@ namespace Cubuild
         /// update. A deep 640-high chunk is spread over multiple frames instead of scanned at once.</summary>
         private const int SaplingChunkScanCellBudget = 4096;
 
+        /// <summary>Maximum number of raw chunk cells inspected for exposed lava in one simulation
+        /// update, spread the same way as the sapling scan.</summary>
+        private const int FluidChunkScanCellBudget = 4096;
+
         /// <summary>Spring the eased value toward its target. Underdamped on purpose: a little
         /// overshoot is the "slight physics" - the track drops, bounces, and settles.</summary>
         private const double RailSagStiffness = 55.0;
@@ -83,6 +87,12 @@ namespace Cubuild
         private readonly ConcurrentQueue<Chunk> _saplingPendingChunks = new();
         private Chunk? _saplingScanChunk;
         private int _saplingScanCursor;
+        // Loaded chunks are also scanned on the simulation thread for exposed lava sources.
+        // Generation writes blocks directly and never schedules fluid ticks, so without this
+        // scan a generated lava source only flows after a neighbour edit wakes it by hand.
+        private readonly ConcurrentQueue<Chunk> _fluidPendingChunks = new();
+        private Chunk? _fluidScanChunk;
+        private int _fluidScanCursor;
         // Generated cliff springs are activated only after the chunk and any save overlay are
         // published. The callback runs on a gen worker, so it enqueues chunks for the sim thread.
         private readonly ConcurrentQueue<Chunk> _worldgenFluidPendingChunks = new();
@@ -97,6 +107,7 @@ namespace Cubuild
         {
             _railSagPendingChunks.Enqueue(chunk);
             _saplingPendingChunks.Enqueue(chunk);
+            _fluidPendingChunks.Enqueue(chunk);
             if (chunk.WorldgenFluidSources.Count > 0)
                 _worldgenFluidPendingChunks.Enqueue(chunk);
         }
@@ -166,6 +177,7 @@ namespace Cubuild
         {
             WakeWorldgenFluidSources();
             ProcessPendingSaplingChunkScans();
+            ProcessPendingFluidChunkScans();
 
             // 1. Any chunk that just streamed in with rails: seed a solve for its rail cells.
             while (_railSagPendingChunks.TryDequeue(out var chunk))
@@ -243,6 +255,67 @@ namespace Cubuild
                 _saplingScanChunk = null;
                 _saplingScanCursor = 0;
             }
+        }
+
+        /// <summary>Scans newly loaded chunks on the simulation thread and wakes every exposed
+        /// lava cell (air or another non-solid, non-lava cell below or beside it, i.e. somewhere
+        /// a scheduled lava tick would actually flow). Sealed lava pools and chambers have no
+        /// such neighbour and stay dormant exactly as generated. Only loaded neighbours count
+        /// as flow targets, so lava at a streaming border is woken by its neighbour chunk's scan
+        /// (directly, or via neighbour pokes as flow spreads across).</summary>
+        private void ProcessPendingFluidChunkScans()
+        {
+            if (BlockTicks == null) return;
+            int remaining = FluidChunkScanCellBudget;
+            int lavaId = BlockRegistry.GetId("lava");
+            while (remaining > 0)
+            {
+                if (_fluidScanChunk == null)
+                {
+                    if (!_fluidPendingChunks.TryDequeue(out _fluidScanChunk)) break;
+                    _fluidScanCursor = 0;
+                }
+
+                var chunk = _fluidScanChunk;
+                var blocks = chunk.RawBlocks;
+                int count = Math.Min(remaining, blocks.Length - _fluidScanCursor);
+                int scanEnd = _fluidScanCursor + count;
+                for (; _fluidScanCursor < scanEnd; _fluidScanCursor++)
+                {
+                    if (blocks[_fluidScanCursor] != lavaId) continue;
+                    int ly = _fluidScanCursor % chunk.Height;
+                    int xz = _fluidScanCursor / chunk.Height;
+                    int lz = xz % chunk.Depth;
+                    int lx = xz / chunk.Depth;
+                    int wx = chunk.OriginX + lx;
+                    int wy = chunk.OriginY + ly;
+                    int wz = chunk.OriginZ + lz;
+                    if (IsExposedLavaCell(wx, wy, wz, lavaId))
+                        BlockTicks.OnBlockChanged(wx, wy, wz);
+                }
+                remaining -= count;
+                if (_fluidScanCursor < blocks.Length) break;
+                _fluidScanChunk = null;
+                _fluidScanCursor = 0;
+            }
+        }
+
+        private bool IsExposedLavaCell(int x, int y, int z, int lavaId)
+        {
+            // Below first: falling is lava's preferred path; the lava tick itself decides
+            // whether sideways spread is allowed from here.
+            if (IsLavaFlowTarget(x, y - 1, z, lavaId)) return true;
+            return IsLavaFlowTarget(x + 1, y, z, lavaId)
+                || IsLavaFlowTarget(x - 1, y, z, lavaId)
+                || IsLavaFlowTarget(x, y, z + 1, lavaId)
+                || IsLavaFlowTarget(x, y, z - 1, lavaId);
+        }
+
+        private bool IsLavaFlowTarget(int x, int y, int z, int lavaId)
+        {
+            return Chunks.TryGetLoadedBlock(x, y, z, out int id)
+                && id != lavaId
+                && (id == BlockRegistry.AirId || !BlockRegistry.IsSolid(id));
         }
 
         private void SeedRailSagFromChunk(Chunk chunk)

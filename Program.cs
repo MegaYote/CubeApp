@@ -334,6 +334,11 @@ namespace Cubuild
                     RunSaveSelfTest();
                     return;
                 }
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "--fluid-selftest") >= 0)
+                {
+                    RunFluidSelfTest();
+                    return;
+                }
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--mirror-selftest") >= 0)
                 {
                     RunMirrorSelfTest();

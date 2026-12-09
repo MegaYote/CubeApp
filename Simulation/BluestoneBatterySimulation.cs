@@ -26,13 +26,14 @@ namespace Cubuild
             _blockEdited = blockEdited;
         }
 
-        /// <summary>Starts/restarts decay for a charged shimmerrock, or clears its timer when
-        /// another edit removes the battery or its remaining charge.</summary>
+        /// <summary>Starts/restarts decay for a charged shimmerrock. Other cells are left alone:
+        /// the scheduler timer is shared by every per-block simulation for a cell, so cancelling
+        /// here would destroy fluid/gravity ticks another simulation just scheduled for this
+        /// cell. A stale battery timer is harmless - TickBlock revalidates the block and returns.</summary>
         public void OnBlockChanged(int x, int y, int z)
         {
             if (!_isAuthoritative())
             {
-                _scheduler.Cancel(x, y, z);
                 return;
             }
 
@@ -40,10 +41,6 @@ namespace Cubuild
                 && id == ShimmerrockId && meta > 0)
             {
                 _scheduler.Reschedule(x, y, z, DecayIntervalTicks);
-            }
-            else
-            {
-                _scheduler.Cancel(x, y, z);
             }
         }
 
