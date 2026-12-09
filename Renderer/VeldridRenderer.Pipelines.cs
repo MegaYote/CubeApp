@@ -72,6 +72,9 @@ layout(location=4) flat out uint vBiomeHillsGreenTint;
 layout(location=5) flat out uint vLightPacked;
 layout(location=6) flat out uint vFaceDirection;
 layout(location=7) flat out uint vCustomAtlas;
+// Absolute block cell (independent of the integer render origin, which jumps as the camera
+// moves). The Disco Block seeds its per-face phase from this so the pattern never re-rolls.
+layout(location=8) flat out ivec3 vAbsBlock;
 layout(set=0, binding=0) uniform ProjectionView {{ mat4 projView; ivec4 renderOrigin; }};
 const float ATLAS_INV_X = 1.0 / 256.0;
 const float ATLAS_INV_Y = 1.0 / 256.0;
@@ -101,6 +104,7 @@ void main() {{
     vColor = vec4(shade, shade, shade, alpha);
     vec3 relativePos = aPosition + vec3(aOrigin - renderOrigin.xyz);
     vWorldPos = relativePos;
+    vAbsBlock = ivec3(floor(aPosition + vec3(aOrigin)));
     gl_Position = projView * vec4(relativePos, 1.0);
 }}";
 
@@ -113,6 +117,7 @@ layout(location=4) flat in uint vBiomeHillsGreenTint;
 layout(location=5) flat in uint vLightPacked;
 layout(location=6) flat in uint vFaceDirection;
 layout(location=7) flat in uint vCustomAtlas;
+layout(location=8) flat in ivec3 vAbsBlock; // absolute block cell (Disco Block phase seed)
 layout(set=1, binding=0) uniform sampler2D uAtlas;
 layout(set=2, binding=0) uniform FogParams {
     vec4 fogColor;   // rgb + pad
@@ -186,6 +191,91 @@ float worldLight() {
     float block = lightBrightness(float((vLightPacked >> 4) & 0xFu));
     return max(sky, block);
 }
+float discoHash(vec3 p) {
+    return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+vec3 discoHueShift(vec3 color, float angle) {
+    const vec3 axis = vec3(0.5773502691896258);
+    float c = cos(angle);
+    return color * c + cross(axis, color) * sin(angle) + axis * dot(axis, color) * (1.0 - c);
+}
+vec3 discoPalette(vec3 base, float hue) {
+    vec3 shifted = discoHueShift(base, hue);
+    float luma = dot(shifted, vec3(0.299, 0.587, 0.114));
+    return clamp(mix(vec3(luma), shifted, 1.4), 0.0, 1.0);
+}
+float discoFractal(vec2 uv, float time) {
+    float ang = time * 0.23;
+    vec2 c = vec2(0.7885 * cos(ang * 1.3 + 1.1), 0.7885 * sin(ang * 0.9));
+    vec2 z = uv;
+    float steps = 0.0;
+    for (int i = 0; i < 8; i++) {
+        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        if (dot(z, z) > 8.0) break;
+        steps += 1.0;
+    }
+    return steps / 8.0;
+}
+float discoMetaball(vec2 p, vec2 center, float radius) {
+    vec2 d = p - center;
+    return (radius * radius) / max(dot(d, d), 0.0008);
+}
+// Autonomous Disco Block look: swirls, metaball globs and two morphing Julia layers, all
+// driven purely by the clock so the surface keeps moving while the camera stands still.
+vec3 discoColor(float time, vec2 localUv, ivec3 absBlock, uint faceDirection) {
+    vec3 faceNormal = vec3(0.0, 0.0, -1.0);
+    if (faceDirection == 1u) faceNormal = vec3(1.0, 0.0, 0.0);
+    else if (faceDirection == 2u) faceNormal = vec3(-1.0, 0.0, 0.0);
+    else if (faceDirection == 3u) faceNormal = vec3(0.0, 1.0, 0.0);
+    else if (faceDirection == 4u) faceNormal = vec3(0.0, -1.0, 0.0);
+    else if (faceDirection == 5u) faceNormal = vec3(0.0, 0.0, 1.0);
+    // Per-block phase from the world cell, so neighbouring disco blocks differ.
+    float seed = discoHash(vec3(absBlock) + faceNormal * 0.5);
+    float t = time + seed * 11.0;
+
+    // 16x16 texel grid per block face: sample the pattern at texel centres so the disco
+    // surface keeps exactly the same pixel scale as every other 16x16 block texture.
+    vec2 faceUv = fract(localUv);
+    faceUv = (min(floor(faceUv * 16.0), 15.0) + 0.5) / 16.0;
+    vec2 p = faceUv * 2.0 - 1.0;
+    float a = t * 0.27;
+    float ca = cos(a), sa = sin(a);
+    p = mat2(ca, sa, -sa, ca) * p;
+
+    // Domain-warped swirl field: rings and bands keep folding through each other.
+    vec2 q = p;
+    q += 0.45 * vec2(sin(q.y * 3.1 + t * 1.3 + seed * 5.0), cos(q.x * 2.9 - t * 1.1 + seed));
+    q += 0.24 * vec2(sin(q.y * 6.3 - t * 0.9), cos(q.x * 5.7 + t * 1.7));
+    float angle = atan(q.y, q.x);
+    float swirl = sin(length(q) * 8.0 - t * 2.5 + angle * 3.0 + seed * 6.0);
+    float bands = sin(q.x * 9.0 + sin(q.y * 5.0 + t * 1.2) * 2.0 - t * 1.6);
+    float plasma = 0.5 + 0.5 * sin(swirl * 2.0 + bands * 1.5 + t * 0.8);
+
+    // Metaball globs merge and split on their own clock.
+    vec2 c1 = vec2(sin(t * 0.83 + seed * 4.0), cos(t * 0.61)) * 0.62;
+    vec2 c2 = vec2(cos(t * 0.57 + 1.7), sin(t * 0.91 + seed * 2.0)) * 0.55;
+    vec2 c3 = vec2(sin(t * 0.71 + 3.2), cos(t * 0.77 + seed)) * 0.70;
+    vec2 c4 = vec2(cos(t * 1.07 + seed * 1.3), sin(t * 0.65 + 2.4)) * 0.48;
+    float m = discoMetaball(q, c1, 0.42) + discoMetaball(q, c2, 0.36)
+            + discoMetaball(q, c3, 0.40) + discoMetaball(q, c4, 0.32);
+    float globs = smoothstep(0.85, 1.9, m);
+
+    // Two morphing Julia layers give the trippy filigree.
+    float f1 = discoFractal(q * 1.35 + vec2(t * 0.04, -t * 0.03), t);
+    float f2 = discoFractal(q * 2.1 + vec2(cos(t * 0.21), sin(t * 0.17)), t * 0.8 + 2.0);
+
+    float hue = t * 0.42 + seed * 3.0 + plasma * 1.2 + globs * 0.7 + f1 * 2.5;
+    vec3 pal1 = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + hue);
+    vec3 pal2 = 0.5 + 0.5 * cos(vec3(1.0, 3.3, 5.1) - hue * 0.8 + 1.0);
+    vec3 col = mix(pal1, pal2, clamp(q.y * 0.5 + 0.5 + swirl * 0.12, 0.0, 1.0));
+    col = discoPalette(col, hue * 0.8);
+    col = mix(col, vec3(1.0, 0.12, 0.85), globs * 0.55);
+    col += vec3(0.80, 1.0, 1.0) * pow(f1, 1.5) * 0.55;
+    col += vec3(1.0, 0.65, 0.20) * pow(f2, 2.0) * 0.35;
+    col *= 0.70 + 0.50 * plasma;
+    col *= 0.88 + 0.12 * sin(t * 1.5 + seed * 4.0);
+    return clamp(col, 0.0, 1.0);
+}
 void main() {
     // Discard the mining cell with a tiny epsilon past the boundary. Exact bounds let neighbor
     // boundary faces (float-precision fragments landing a hair outside the cell) survive and
@@ -203,10 +293,15 @@ void main() {
     if (vCustomAtlas != 4u) atlasUV.x = (atlasUV.x + float(vCustomAtlas)) * 0.25;
     vec4 tex = texture(uAtlas, atlasUV);
     if (vCustomAtlas != 0u && tex.a < 0.5) discard;
-    // Mirror faces are drawn only by the mirror reflection pass. Skip them here completely:
-    // their atlas tile is mostly transparent and would otherwise paint a solid black plate
-    // wherever the reflection pass has not filled the pane yet.
-    if (vColor.a < -250.0) discard;
+    // Disco Block faces are shaded right here instead of by the mirror pass: this pass is the
+    // one guaranteed to reach the screen, and fogColor.w carries a per-frame clock, so the
+    // pattern animates on its own even when the camera never moves.
+    if (vColor.a < -250.0) {
+        vec3 disco = discoColor(fogColor.w, vLocalUV, vAbsBlock, vFaceDirection);
+        // Stay bright regardless of scene light so the block never goes black at night.
+        outColor = vec4(disco * (0.45 + 0.55 * clamp(worldLight(), 0.0, 1.0)), 1.0);
+        return;
+    }
     vec3 sampledRgb = tex.rgb;
     // The terrain grass tiles have green pixels whose green channel distinctly exceeds red/blue;
     // dirt pixels remain red/brown and therefore retain their exact atlas color.

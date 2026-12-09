@@ -91,6 +91,9 @@ namespace Cubuild.Renderer
             _fogParams[worldOriginOffset + 1] = 0f;
             _fogParams[worldOriginOffset + 2] = PositiveModulo(_renderOriginZ, (int)CloudTileSize);
             _fogParams[worldOriginOffset + 3] = 0f;
+            // Disco Block clock: fogColor.w is otherwise unused, and every shader that declares
+            // FogParams ignores it, so the world fragment shader can read per-frame seconds here.
+            _fogParams[3] = (float)_mirrorColorClock.Elapsed.TotalSeconds;
             _gd.UpdateBuffer(_fogBuffer, 0, _fogParams);
 
             // Carry weather haze strength in the existing (previously unused) SkyFog vec2 while

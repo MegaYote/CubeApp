@@ -33,7 +33,7 @@ namespace Cubuild.Renderer
                 WriteChunkData(upload.Coord, upload.Vertices, upload.Indices,
                     upload.CutoutVertices, upload.CutoutIndices, upload.GlassVertices, upload.GlassIndices,
                     upload.TransparentVertices, upload.TransparentIndices, upload.TransparentNonTopIndexCount,
-                    upload.SurfaceLodVertices, upload.SurfaceLodIndices);
+                    upload.SurfaceLodVertices, upload.SurfaceLodIndices, upload.MirrorFaces.Length);
                 if (upload.MirrorFaces.Length > 0) _mirrorFacesByChunk[upload.Coord] = upload.MirrorFaces;
                 else _mirrorFacesByChunk.Remove(upload.Coord);
                 _appliedMeshVersions[upload.Coord] = (upload.SourceChunk, upload.MeshVersion);
@@ -82,7 +82,7 @@ namespace Cubuild.Renderer
         private void WriteChunkData(Cubuild.ChunkCoordinates coord, uint[] verts, ushort[] indices,
             uint[] cutoutVerts, ushort[] cutoutIndices, uint[] glassVerts, ushort[] glassIndices,
             uint[] transVerts, ushort[] transIndices, uint transNonTopIndexCount,
-            uint[] surfaceLodVerts, ushort[] surfaceLodIndices)
+            uint[] surfaceLodVerts, ushort[] surfaceLodIndices, int mirrorFaceCount)
         {
             InvalidateSurfacePatchFor(coord);
 
@@ -116,10 +116,14 @@ namespace Cubuild.Renderer
             _gd.UpdateBuffer(_megaVertexBuffer, vbo, verts);
             _gd.UpdateBuffer(_megaIndexBuffer, ibo, indices);
 
+            uint mirrorIndexCount = (uint)(Math.Max(0, mirrorFaceCount) * 6);
+            uint mirrorFirstIndex = mirrorIndexCount == 0 || mirrorIndexCount > indices.Length
+                ? 0 : (uint)indices.Length - mirrorIndexCount;
             _chunkRanges[coord] = new ChunkRange
             {
                 VbOffsetBytes = vbo, VbBytes = vbBytes, IbOffsetBytes = ibo,
                 IndexCount = (uint)indices.Length, Bounds = ComputeMeshBounds(verts),
+                MirrorFirstIndex = mirrorFirstIndex, MirrorIndexCount = mirrorIndexCount,
             };
 
             // Cutout (cross plants / leaves) faces: only when the chunk actually has any.
@@ -818,7 +822,8 @@ namespace Cubuild.Renderer
                 || coord.Layer != ChunkManager.GroundLayer
                 || _surfaceLodCameraLayer != ChunkManager.GroundLayer
                 || !_surfaceLodAllowed
-                || _surfaceLodStartChunks == int.MaxValue)
+                || _surfaceLodStartChunks == int.MaxValue
+                || _mirrorFacesByChunk.ContainsKey(coord))
             {
                 return false;
             }

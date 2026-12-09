@@ -144,35 +144,19 @@ namespace Cubuild.Renderer
             VertexLayoutDescription vertexLayout)
         {
             const string fragmentCode = @"#version 450
+#extension GL_EXT_control_flow_attributes : require
 layout(location=0) in vec2 vLocalUV;
 layout(location=2) in vec4 vColor;
 layout(location=3) in vec3 vWorldPos;
-layout(location=5) flat in uint vLightPacked;
 layout(location=6) flat in uint vFaceDirection;
-layout(set=0, binding=0) uniform ProjectionView { mat4 projView; ivec4 renderOrigin; };
-layout(set=2, binding=0) uniform FogParams {
-    vec4 fogColor;
-    vec2 fogRange;
-    vec2 lightParams;
-    vec4 cameraPos;
-    vec4 hiddenCell;
-    vec4 cloudShadowSun;
-    vec4 cloudShadowScrollU;
-    vec4 cloudShadowScrollV;
-    vec4 cloudShadowAltitudes;
-    uvec4 cloudShadowRows[24];
-    vec4 worldOrigin;
+layout(set=0, binding=0) uniform ProjectionView {
+    mat4 projView;
+    ivec4 renderOrigin;
+    vec4 mirrorAnim;   // x = seconds, advances every frame
+    vec4 mirrorWander; // xyz = wandering virtual eye, advances every frame
 };
-layout(set=3, binding=0) uniform texture2D uMirrorScene;
-layout(set=3, binding=1) uniform sampler uMirrorSampler;
-layout(set=3, binding=2) uniform MirrorSettings {
-    vec4 mirrorOptions; // x = planar reflection available, y/z = unused
-    vec4 fancyFaces[3]; // unused (kept for the std140 matrix offset)
-    mat4 reflectedProjView;
-};
-layout(set=3, binding=3) uniform texture2D uMirrorFallbackScene;
-layout(set=3, binding=4) uniform sampler uMirrorFallbackSampler;
 layout(location=0) out vec4 outColor;
+
 vec3 normalForFace(uint direction) {
     if (direction == 1u) return vec3(1.0, 0.0, 0.0);
     if (direction == 2u) return vec3(-1.0, 0.0, 0.0);
@@ -181,140 +165,82 @@ vec3 normalForFace(uint direction) {
     if (direction == 5u) return vec3(0.0, 0.0, 1.0);
     return vec3(0.0, 0.0, -1.0);
 }
-vec3 faceUForDirection(uint direction) {
-    if (direction == 1u) return vec3(0.0, 0.0, -1.0);
-    if (direction == 2u) return vec3(0.0, 0.0, 1.0);
-    if (direction == 5u) return vec3(1.0, 0.0, 0.0);
-    if (direction == 6u) return vec3(-1.0, 0.0, 0.0);
-    return vec3(1.0, 0.0, 0.0);
+float hash13(vec3 p) {
+    return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
-vec3 faceVForDirection(uint direction) {
-    if (direction == 3u) return vec3(0.0, 0.0, -1.0);
-    if (direction == 4u) return vec3(0.0, 0.0, 1.0);
-    return vec3(0.0, -1.0, 0.0);
+vec3 hueShift(vec3 color, float angle) {
+    const vec3 axis = vec3(0.5773502691896258);
+    float c = cos(angle);
+    return color * c + cross(axis, color) * sin(angle) + axis * dot(axis, color) * (1.0 - c);
 }
-bool projectScenePoint(vec3 point, out vec2 uv) {
-    vec4 clip = projView * vec4(point, 1.0);
-    if (clip.w <= 0.0001 || clip.z < 0.0 || clip.z > clip.w
-        || any(isnan(clip)) || any(isinf(clip))) {
-        uv = vec2(0.0);
-        return false;
+vec3 discoPalette(vec3 base, float hue) {
+    vec3 shifted = hueShift(base, hue);
+    float luma = dot(shifted, vec3(0.299, 0.587, 0.114));
+    return clamp(mix(vec3(luma), shifted, 1.4), 0.0, 1.0);
+}
+float discoFractal(vec2 uv, float time) {
+    float ang = time * 0.23;
+    vec2 c = vec2(0.7885 * cos(ang * 1.3 + 1.1), 0.7885 * sin(ang * 0.9));
+    vec2 z = uv;
+    float steps = 0.0;
+    [[loop]] for (int i = 0; i < 8; i++) {
+        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        if (dot(z, z) > 8.0) break;
+        steps += 1.0;
     }
-    uv = clip.xy / clip.w * 0.5 + 0.5;
-    uv.y = 1.0 - uv.y;
-    return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+    return steps / 8.0;
 }
-vec2 currentScreenUv() {
-    // gl_FragCoord is top-down and the scene textures index v=0 at the top, the same convention
-    // projectScenePoint() produces, so no vertical flip belongs here.
-    return gl_FragCoord.xy / vec2(textureSize(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), 0));
-}
-// Keep the sampling and face-selection paths straight-line: D3D11 FXC treats implicit-LOD
-// texture() calls in loops as gradient operations and can fail while trying to unroll them.
-vec3 nearbySceneFallback(vec2 centerUv) {
-    // A front-facing mirror's reflected ray can project straight back onto the mirror pixel.
-    // Pull a small cross of neighboring screen texels instead of feeding the mirror's own
-    // base-atlas color back into itself. This is the deterministic fallback for basic SSR.
-    vec2 texel = 1.0 / vec2(textureSize(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), 0));
-    vec3 sum = vec3(0.0);
-    float count = 0.0;
-    vec2 uv = centerUv + vec2(0.12, 0.0);
-    if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
-        sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
-        count += 1.0;
-    }
-    uv = centerUv + vec2(-0.12, 0.0);
-    if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
-        sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
-        count += 1.0;
-    }
-    uv = centerUv + vec2(0.0, 0.12);
-    if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
-        sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
-        count += 1.0;
-    }
-    uv = centerUv + vec2(0.0, -0.12);
-    if (all(greaterThanEqual(uv, texel)) && all(lessThanEqual(uv, vec2(1.0) - texel))) {
-        sum += texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
-        count += 1.0;
-    }
-    if (count > 0.0) return sum / count;
-    return texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler),
-        clamp(centerUv, texel, vec2(1.0) - texel)).rgb;
-}
-bool tryScreenReflection(vec3 point, vec3 ray, float distance, vec2 currentUv, vec2 texel,
-    out vec3 reflectedColor) {
-    vec2 uv;
-    if (!projectScenePoint(point + ray * distance, uv)) return false;
-    if (length((uv - currentUv) / texel) <= 1.5) return false;
-    reflectedColor = texture(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), uv).rgb;
-    return true;
-}
-vec3 screenReflection(vec3 point, vec3 ray) {
-    vec2 currentUv = currentScreenUv();
-    vec2 texel = 1.0 / vec2(textureSize(sampler2D(uMirrorFallbackScene, uMirrorFallbackSampler), 0));
-    // The projected point changes along a reflected ray except for the common head-on case.
-    // Try increasing steps, but reject the source pixel itself (it still contains the mirror's
-    // opaque material because the scene copy is intentionally taken before the mirror pass).
-    vec3 reflectedColor;
-    if (tryScreenReflection(point, ray, 1.0, currentUv, texel, reflectedColor)) return reflectedColor;
-    if (tryScreenReflection(point, ray, 2.0, currentUv, texel, reflectedColor)) return reflectedColor;
-    if (tryScreenReflection(point, ray, 4.0, currentUv, texel, reflectedColor)) return reflectedColor;
-    if (tryScreenReflection(point, ray, 8.0, currentUv, texel, reflectedColor)) return reflectedColor;
-    if (tryScreenReflection(point, ray, 16.0, currentUv, texel, reflectedColor)) return reflectedColor;
-    return nearbySceneFallback(currentUv);
+float metaball(vec2 p, vec2 center, float radius) {
+    vec2 d = p - center;
+    return (radius * radius) / max(dot(d, d), 0.0008);
 }
 void main() {
-    // The main opaque pass skips mirror faces entirely; this pass owns the whole surface.
     if (vColor.a > -250.0) discard;
+    float t = mirrorAnim.x;
     vec3 normal = normalForFace(vFaceDirection);
-    vec3 incident = normalize(vWorldPos - cameraPos.xyz);
-    vec3 reflected = reflect(incident, normal);
+    float seed = hash13(floor(vWorldPos + normal * 0.5));
 
-    // Quantize the reflection lookup to the same 16x16 texel grid as a block tile so every
-    // block of a mirror wall samples the reflection identically. Both samplers are nearest.
-    vec2 uv = fract(vLocalUV);
-    vec2 texelCenter = (floor(uv * 16.0) + 0.5) / 16.0;
-    vec3 samplePoint = vWorldPos
-        + (texelCenter.x - uv.x) * faceUForDirection(vFaceDirection)
-        + (texelCenter.y - uv.y) * faceVForDirection(vFaceDirection)
-        + normal * 0.002;
+    // Always-on drift: time and the wandering eye change every frame, independent of the camera.
+    vec2 p = fract(vLocalUV) * 2.0 - 1.0;
+    p += mirrorWander.xy * 0.07 + vec2(mirrorWander.z * 0.03);
+    float a = t * 0.27 + seed * 6.2831853;
+    float ca = cos(a), sa = sin(a);
+    p = mat2(ca, sa, -sa, ca) * p;
 
-    bool planarHit = false;
-    vec3 reflectedColor = vec3(0.0);
-    if (mirrorOptions.x > 0.5) {
-        // One reflected-camera render is shared by every mirror face: project this surface
-        // point through it and read what the mirrored view sees there.
-        vec4 reflectionClip = reflectedProjView * vec4(samplePoint, 1.0);
-        if (reflectionClip.w > 0.0001 && reflectionClip.z >= 0.0 && reflectionClip.z <= reflectionClip.w
-            && !any(isnan(reflectionClip)) && !any(isinf(reflectionClip))) {
-            vec2 reflectionUv = reflectionClip.xy / reflectionClip.w * 0.5 + 0.5;
-            // NDC -> texel: the render target's top row is sampled at v=0 (D3D convention).
-            reflectionUv.y = 1.0 - reflectionUv.y;
-            if (all(greaterThanEqual(reflectionUv, vec2(0.0)))
-                && all(lessThanEqual(reflectionUv, vec2(1.0)))) {
-                reflectedColor = texture(sampler2D(uMirrorScene, uMirrorSampler), reflectionUv).rgb;
-                planarHit = true;
-            }
-        }
-    }
-    if (!planarHit) {
-        // No reflected camera (screen-space mode, or the sample fell outside it). Screen-space
-        // reflections cannot resolve a head-on mirror, and sampling the scene copy there returns
-        // whatever sits behind the pane - which is why the block read as invisible. Fall back to
-        // a dark polished surface so a mirror always looks like a solid block.
-        reflectedColor = vec3(0.085, 0.095, 0.115);
-    }
-    // TEMPORARY DIAGNOSTIC (mirrorOptions.y): magenta = no planar sample, left half = the
-    // projected reflection, right half = the planar texture stretched to the face.
-    if (mirrorOptions.y > 0.5) {
-        if (!planarHit) { outColor = vec4(1.0, 0.0, 1.0, 1.0); return; }
-        outColor = uv.x < 0.5
-            ? vec4(reflectedColor, 1.0)
-            : vec4(texture(sampler2D(uMirrorScene, uMirrorSampler), uv).rgb, 1.0);
-        return;
-    }
-    outColor = vec4(reflectedColor * max(vColor.rgb, vec3(0.28)), 1.0);
+    // Domain-warped swirl field: folds, rings, and bands keep curling through each other.
+    vec2 q = p;
+    q += 0.45 * vec2(sin(q.y * 3.1 + t * 1.3 + seed * 5.0),
+                     cos(q.x * 2.9 - t * 1.1 + seed));
+    q += 0.24 * vec2(sin(q.y * 6.3 - t * 0.9), cos(q.x * 5.7 + t * 1.7));
+    float angle = atan(q.y, q.x);
+    float swirl = sin(length(q) * 8.0 - t * 2.5 + angle * 3.0 + seed * 6.0);
+    float bands = sin(q.x * 9.0 + sin(q.y * 5.0 + t * 1.2) * 2.0 - t * 1.6);
+    float plasma = 0.5 + 0.5 * sin(swirl * 2.0 + bands * 1.5 + t * 0.8);
+
+    // Metaball globs merge and split on their own clock.
+    vec2 c1 = vec2(sin(t * 0.83 + seed * 4.0), cos(t * 0.61)) * 0.62;
+    vec2 c2 = vec2(cos(t * 0.57 + 1.7), sin(t * 0.91 + seed * 2.0)) * 0.55;
+    vec2 c3 = vec2(sin(t * 0.71 + 3.2), cos(t * 0.77 + seed)) * 0.70;
+    vec2 c4 = vec2(cos(t * 1.07 + seed * 1.3), sin(t * 0.65 + 2.4)) * 0.48;
+    float m = metaball(q, c1, 0.42) + metaball(q, c2, 0.36)
+            + metaball(q, c3, 0.40) + metaball(q, c4, 0.32);
+    float globs = smoothstep(0.85, 1.9, m);
+
+    // Two morphing Julia layers give the moving filigree.
+    float f1 = discoFractal(q * 1.35 + vec2(t * 0.04, -t * 0.03), t);
+    float f2 = discoFractal(q * 2.1 + vec2(cos(t * 0.21), sin(t * 0.17)), t * 0.8 + 2.0);
+
+    float hue = t * 0.42 + seed * 3.0 + plasma * 1.2 + globs * 0.7 + f1 * 2.5;
+    vec3 pal1 = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + hue);
+    vec3 pal2 = 0.5 + 0.5 * cos(vec3(1.0, 3.3, 5.1) - hue * 0.8 + 1.0);
+    vec3 col = mix(pal1, pal2, clamp(q.y * 0.5 + 0.5 + swirl * 0.12, 0.0, 1.0));
+    col = discoPalette(col, hue * 0.8);
+    col = mix(col, vec3(1.0, 0.12, 0.85), globs * 0.55);
+    col += vec3(0.80, 1.0, 1.0) * pow(f1, 1.5) * 0.55;
+    col += vec3(1.0, 0.65, 0.20) * pow(f2, 2.0) * 0.35;
+    col *= 0.70 + 0.50 * plasma;
+    col *= 0.88 + 0.12 * sin(t * 1.5 + seed * 4.0);
+    outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }";
 
             var fsSpirv = SpirvCompilation.CompileGlslToSpirv(fragmentCode, "main", ShaderStages.Fragment,
@@ -344,6 +270,7 @@ void main() {
                 ShaderSet = shaderSet,
                 Outputs = _sc.Framebuffer.OutputDescription,
             });
+            DiscoLog("mirror pipeline created ok");
         }
 
         private void EnsureMirrorTargets(uint width, uint height, PixelFormat colorFormat,
@@ -446,68 +373,32 @@ void main() {
             _activeMirrorTextureSet = null;
         }
 
+        private static readonly bool DiscoDebug = Environment.GetEnvironmentVariable("CUBUILD_DISCO_DEBUG") == "1";
+        private static long _discoDebugNextMs;
+
+        private static void DiscoLog(string message)
+        {
+            if (!DiscoDebug) return;
+            long now = Environment.TickCount64;
+            if (now < _discoDebugNextMs) return;
+            _discoDebugNextMs = now + 2000;
+            try
+            {
+                File.AppendAllText(UserDataPaths.GetLogFilePath("disco-debug.log"),
+                    DateTime.Now.ToString("HH:mm:ss") + " " + message + Environment.NewLine);
+            }
+            catch { }
+        }
+
         private void DrawMirrorReflections(CommandList commandList, bool scaled)
         {
-            if (!HasMirrorFaces || _mirrorPipeline == null || _mirrorSceneSet == null
-                || _mirrorSceneTexture == null || _drawCommands.Count == 0) return;
-
-            _mirrorDrawCommands.Clear();
-            foreach (var draw in _drawCommands)
-                if (_mirrorFacesByChunk.ContainsKey(draw.Coord)) _mirrorDrawCommands.Add(draw);
-            if (_mirrorDrawCommands.Count == 0) return;
-
+            // Disco Block faces are shaded directly by the main world pass, which owns the
+            // per-frame clock (FogParams.fogColor.w). Redrawing them here would stack a second,
+            // differently timed pattern on top, so this pass only refreshes diagnostics.
+            if (!HasMirrorFaces || _drawCommands.Count == 0) return;
             UpdateMirrorCandidates();
-
-            Array.Clear(_mirrorSettings);
-            commandList.UpdateBuffer(_mirrorSettingsBuffer!, 0, _mirrorSettings);
-            _activeMirrorTextureSet = _mirrorSceneSet;
-            commandList.SetFramebuffer(scaled ? _scaleFramebuffer! : _mirrorWorldFramebuffer!);
-            commandList.SetFullViewport(0);
-            DrawWorldPass(commandList, _mirrorDrawCommands, _indirectScratch, _mirrorPipeline, ref _mirrorCullData);
-
-            int selectedFaceCount = ClampFancyMirrorFaceCount(_mirrorCandidates.Count);
-            WriteMirrorDiagnostics(scaled, selectedFaceCount);
-            if (GetMirrorReflectionMode(_hud.FancyReflections) != MirrorReflectionMode.FancyPlanar
-                || selectedFaceCount == 0 || _mirrorPlanarFramebuffer == null || _mirrorPlanarSet == null
-                || !_viewProjection.HasValue)
-                return;
-
-            var originalViewProjection = _viewProjection.Value;
-            var originalRenderCameraPosition = _renderCameraPosition;
-            var originalSkyForward = _skyCameraForward;
-            var originalSkyRight = _skyCameraRight;
-            var originalSkyUp = _skyCameraUp;
-            var originalFog = (float[])_fogParams.Clone();
-            var originalSkyMatrix = BuildSkyViewProjection(originalViewProjection);
-
-            // The nearest mirror face defines the reflection plane. One render of the reflected
-            // camera is shared by every mirror face: the shader projects each surface point
-            // through this camera, so multi-block mirror walls line up for free.
-            var camera = BuildReflectedCamera(_mirrorCandidates[0].Face, originalViewProjection);
-            if (camera.HasValue)
-            {
-                _renderCameraPosition = originalRenderCameraPosition;
-                commandList.SetFramebuffer(_mirrorPlanarFramebuffer!);
-                commandList.SetFullViewport(0);
-                commandList.ClearColorTarget(0, new RgbaFloat(_fogParams[0], _fogParams[1], _fogParams[2], 1f));
-                commandList.ClearDepthStencil(1f);
-
-                SetMirrorCameraUniforms(commandList, camera.Value.ViewProjection, camera.Value.Position,
-                    camera.Value.Forward, camera.Value.Right, camera.Value.Up, camera.Value.SkyViewProjection);
-                DrawMirrorCameraScene(commandList);
-
-                Array.Copy(originalFog, _fogParams, _fogParams.Length);
-                SetMirrorCameraUniforms(commandList, originalViewProjection, originalRenderCameraPosition,
-                    originalSkyForward, originalSkyRight, originalSkyUp, originalSkyMatrix);
-                commandList.SetFramebuffer(scaled ? _scaleFramebuffer! : _mirrorWorldFramebuffer!);
-                commandList.SetFullViewport(0);
-                WriteMirrorSettings(commandList, camera.Value.SampleViewProjection);
-                _activeMirrorTextureSet = _mirrorPlanarSet;
-                DrawWorldPass(commandList, _mirrorDrawCommands, _indirectScratch, _mirrorPipeline, ref _mirrorCullData);
-            }
-
-            // Camera uniforms and culling state are restored before the screen-space composite.
-            _activeMirrorTextureSet = _mirrorSceneSet;
+            WriteMirrorDiagnostics(scaled, ClampFancyMirrorFaceCount(_mirrorCandidates.Count));
+            DiscoLog("mirror pass skipped; disco shaded in main pass");
         }
 
         private void DrawMirrorCameraScene(CommandList commandList)
@@ -586,6 +477,10 @@ void main() {
                 OriginY = _renderOriginY,
                 OriginZ = _renderOriginZ,
                 Padding = 0,
+                // Keep the disco clock/wander alive: this write happens mid-frame for the mirror
+                // pass and would otherwise stomp the values uploaded by UpdateCamera with zeros.
+                MirrorAnim = new Vector4((float)_mirrorColorClock.Elapsed.TotalSeconds, 0f, 0f, 0f),
+                MirrorWander = new Vector4(_mirrorWanderPos, 0f),
             };
             commandList.UpdateBuffer(_projViewBuffer, 0, ref projectionView);
         }

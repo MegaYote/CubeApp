@@ -48,6 +48,7 @@ namespace Cubuild
                         Path.Combine(expectedDataRoot, "settings.json"), StringComparison.OrdinalIgnoreCase))
                     throw new Exception("standard game settings path");
                 ValidateMirrorShaderCompiles();
+                ValidateWorldDiscoShaderCompiles();
 
                 BlockRegistry.LoadDefault();
                 int mirrorId = BlockRegistry.GetId("mirror");
@@ -134,15 +135,13 @@ namespace Cubuild
                 int end = sourceFile.IndexOf("\";", start, StringComparison.Ordinal);
                 if (end < 0) throw new Exception("mirror shader source terminator");
                 string fragmentSource = sourceFile[start..end];
-                if (!fragmentSource.Contains("binding=3) uniform texture2D uMirrorFallbackScene", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("reflectedColor = vec3(0.085, 0.095, 0.115)", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("floor(uv * 16.0)", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("reflectedProjView * vec4(samplePoint, 1.0)", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("mirrorOptions.x > 0.5", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("tryScreenReflection(point, ray, 16.0", StringComparison.Ordinal)
-                    || fragmentSource.Contains("for (", StringComparison.Ordinal)
-                    || fragmentSource.Contains("for(", StringComparison.Ordinal))
-                    throw new Exception("mirror SSR/planar/fallback shader contract");
+                if (!fragmentSource.Contains("vec4 mirrorAnim;", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("vec4 mirrorWander;", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("float t = mirrorAnim.x;", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("float discoFractal(", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("float globs =", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("float plasma =", StringComparison.Ordinal))
+                    throw new Exception("trippy disco shader contract");
                 var compiled = SpirvCompilation.CompileGlslToSpirv(fragmentSource, "main",
                     ShaderStages.Fragment, GlslCompileOptions.Default);
                 if (compiled.SpirvBytes.Length == 0) throw new Exception("mirror fragment shader compilation");
@@ -156,6 +155,38 @@ namespace Cubuild
                 using var d3dShader = graphicsDevice.ResourceFactory.CreateFromSpirv(
                     new ShaderDescription(ShaderStages.Fragment, compiled.SpirvBytes, "main"));
                 Console.WriteLine("PASS headless D3D11 mirror fragment shader compilation");
+            }
+
+            static void ValidateWorldDiscoShaderCompiles()
+            {
+                string sourcePath = Path.Combine(Environment.CurrentDirectory, "Renderer", "VeldridRenderer.Pipelines.cs");
+                string sourceFile = File.ReadAllText(sourcePath);
+                const string startMarker = "string fsCode = @\"";
+                int start = sourceFile.IndexOf(startMarker, StringComparison.Ordinal);
+                if (start < 0) throw new Exception("world shader source marker");
+                start += startMarker.Length;
+                int end = sourceFile.IndexOf("\";", start, StringComparison.Ordinal);
+                if (end < 0) throw new Exception("world shader source terminator");
+                string fragmentSource = sourceFile[start..end];
+                if (!fragmentSource.Contains("vec3 discoColor(", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("discoColor(fogColor.w", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("float discoFractal(", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("floor(faceUv * 16.0)", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("ivec3 absBlock, uint faceDirection", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("discoHash(vec3(absBlock)", StringComparison.Ordinal))
+                    throw new Exception("disco world shader contract");
+                var compiled = SpirvCompilation.CompileGlslToSpirv(fragmentSource, "main",
+                    ShaderStages.Fragment, GlslCompileOptions.Default);
+                if (compiled.SpirvBytes.Length == 0) throw new Exception("world fragment shader compilation");
+
+                if (!GraphicsDevice.IsBackendSupported(GraphicsBackend.Direct3D11))
+                    throw new Exception("D3D11 world shader selftest requires a supported Direct3D 11 device");
+                var options = new GraphicsDeviceOptions(false, PixelFormat.D24_UNorm_S8_UInt, false,
+                    ResourceBindingModel.Improved, true, true);
+                using var graphicsDevice = GraphicsDevice.CreateD3D11(options);
+                using var d3dShader = graphicsDevice.ResourceFactory.CreateFromSpirv(
+                    new ShaderDescription(ShaderStages.Fragment, compiled.SpirvBytes, "main"));
+                Console.WriteLine("PASS headless D3D11 world disco fragment shader compilation");
             }
 
             static void ValidateProjectionAndFaceSelection()

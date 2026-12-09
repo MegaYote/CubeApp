@@ -1373,7 +1373,7 @@
     },
     {
       "id": "mirror",
-      "displayName": "Mirror",
+      "displayName": "Disco Block",
       "material": "misc",
       "mirror": true,
       "texture": "0,5",

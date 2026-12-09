@@ -531,6 +531,24 @@ namespace Cubuild.Renderer
             public int OriginY;
             public int OriginZ;
             public int Padding;
+            // Disco Block animation, carried here because the world vertex shader already reads
+            // this buffer reliably and can forward it to the mirror fragment shader as a flat
+            // varying. The old dedicated mirror uniform block never bound on D3D11.
+            public Vector4 MirrorAnim;   // x = seconds
+            public Vector4 MirrorWander; // xyz = random-walk offset of the virtual eye
+        }
+
+        // Cloud / world-plane matrix upload. Those shaders declare only the 80-byte
+        // ProjectionView block (mat4 + ivec4), and their buffers are 80 bytes, so the
+        // disco fields must NOT leak into this payload.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SkyProjectionViewUniform
+        {
+            public Matrix4x4 ProjectionView;
+            public int OriginX;
+            public int OriginY;
+            public int OriginZ;
+            public int Padding;
         }
 
         // Last 16-block camera cell used by the glass/water sort. Re-sort on an X/Y/Z cell crossing
@@ -835,6 +853,10 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
             // Transparent ranges share one allocation; this marks the index boundary between
             // non-top faces and top faces. It is unused for all other chunk ranges.
             public uint NonTopIndexCount;
+            // Mirror faces are emitted last into the opaque bucket, so the reflection pass can
+            // draw just this sub-range instead of re-drawing the whole chunk.
+            public uint MirrorFirstIndex;
+            public uint MirrorIndexCount;
         }
 
         // Absolute double-precision bounds for the actual uploaded mesh geometry. Keeping these
@@ -1024,7 +1046,7 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
             _gd = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _sc = swapchain ?? throw new ArgumentNullException(nameof(swapchain));
 
-            _projViewBuffer = _gd.ResourceFactory.CreateBuffer(new BufferDescription(80, BufferUsage.UniformBuffer | BufferUsage.Dynamic));
+            _projViewBuffer = _gd.ResourceFactory.CreateBuffer(new BufferDescription(112, BufferUsage.UniformBuffer | BufferUsage.Dynamic));
             _projViewLayout = _gd.ResourceFactory.CreateResourceLayout(new ResourceLayoutDescription(
                 new ResourceLayoutElementDescription("ProjectionView", ResourceKind.UniformBuffer, ShaderStages.Vertex | ShaderStages.Fragment)));
             _projViewSet = _gd.ResourceFactory.CreateResourceSet(new ResourceSetDescription(_projViewLayout, _projViewBuffer));
@@ -1935,6 +1957,7 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
                 _drawCommandsDirty = true;
             }
             _viewProjection = viewProj;
+            UpdateMirrorWander();
             var projectionView = new ProjectionViewUniform
             {
                 ProjectionView = viewProj,
@@ -1942,6 +1965,8 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
                 OriginY = _renderOriginY,
                 OriginZ = _renderOriginZ,
                 Padding = 0,
+                MirrorAnim = new Vector4((float)_mirrorColorClock.Elapsed.TotalSeconds, 0f, 0f, 0f),
+                MirrorWander = new Vector4(_mirrorWanderPos, 0f),
             };
             _gd.UpdateBuffer(_projViewBuffer, 0, ref projectionView);
             UpdateWaterAnimation();
@@ -1954,7 +1979,7 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
                 // much further than terrain. Near plane raised slightly to keep depth precision sane.
                 var wideProj = Matrix4x4.CreatePerspectiveFieldOfView((float)(Math.PI / 2.0), (float)_sc.Framebuffer.Width / _sc.Framebuffer.Height, 1.0f, _cloudFarPlane);
                 var wideVP = Matrix4x4.Multiply(view, wideProj);
-                var cloudProjectionView = new ProjectionViewUniform
+                var cloudProjectionView = new SkyProjectionViewUniform
                 {
                     ProjectionView = wideVP,
                     OriginX = _renderOriginX,
