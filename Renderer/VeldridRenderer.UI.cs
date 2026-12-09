@@ -1647,6 +1647,14 @@ namespace Cubuild.Renderer
                 }
                 ImGui.TextWrapped("Prototype: higher-cost screen-space reflections. Planar-camera rendering is staged; up to 3 visible faces receive extra taps, with all other faces using the cheaper pixelated fallback.");
                 ImGui.Spacing();
+
+                bool advancedDisco = m.SelectedAdvancedDiscoMechanics;
+                if (ImGui.Checkbox("Advanced Disco Mechanics", ref advancedDisco))
+                {
+                    m.SelectedAdvancedDiscoMechanics = advancedDisco;
+                    m.AdvancedDiscoMechanicsChanged = true;
+                }
+                ImGui.Spacing();
                 ImGui.Separator();
                 ImGui.Spacing();
 

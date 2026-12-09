@@ -808,9 +808,11 @@ namespace Cubuild.Renderer
                 }
             }
 
+            bool disco = BlockRegistry.IsMirror(blockId);
+            float discoTime = DiscoIconTime;
             for (int i = 0; i < faces.Count; i++)
             {
-                RasterizeFace(dst, cellDi, atlasW, sorted[i]);
+                RasterizeFace(dst, cellDi, atlasW, sorted[i], disco, discoTime, DiscoIconSeed(sorted[i]));
             }
         }
 
@@ -838,7 +840,7 @@ namespace Cubuild.Renderer
         // convention as the GPU world path: du = dot(world, uAxis) - minU, dv = dot(world, vAxis)
         // - minV, normalized across the face - so the tile texture is oriented exactly like the
         // in-world block, not rotated by whatever vertex order the mesher chose.
-        private void RasterizeFace(byte[] dst, int cellDi, int atlasW, in MeshFace f)
+        private void RasterizeFace(byte[] dst, int cellDi, int atlasW, in MeshFace f, bool disco, float discoTime, float discoSeed)
         {
             // Skip faces that point away from the icon camera (+X,+Y,-Z): dot(normal, (1,1,-1)) <= 0.
             if ((float)(f.Normal.X + f.Normal.Y - f.Normal.Z) <= 0f) return;
@@ -894,9 +896,9 @@ namespace Cubuild.Renderer
             int tileH = Math.Max(1, f.SrcRect.Height);
 
             RasterizeTriangle(dst, cellDi, atlasW, proj[0], proj[1], proj[2], verts[0], verts[1], verts[2],
-                hasAxes, uAxis, vAxis, minU, maxU, minV, maxV, spanU, spanV, tileW, tileH, f.SrcRect, shade, cutout, transparent, pixels, sourceAtlasW, f.AtlasPage);
+                hasAxes, uAxis, vAxis, minU, maxU, minV, maxV, spanU, spanV, tileW, tileH, f.SrcRect, shade, cutout, transparent, pixels, sourceAtlasW, f.AtlasPage, disco, discoTime, discoSeed);
             RasterizeTriangle(dst, cellDi, atlasW, proj[0], proj[2], proj[3], verts[0], verts[2], verts[3],
-                hasAxes, uAxis, vAxis, minU, maxU, minV, maxV, spanU, spanV, tileW, tileH, f.SrcRect, shade, cutout, transparent, pixels, sourceAtlasW, f.AtlasPage);
+                hasAxes, uAxis, vAxis, minU, maxU, minV, maxV, spanU, spanV, tileW, tileH, f.SrcRect, shade, cutout, transparent, pixels, sourceAtlasW, f.AtlasPage, disco, discoTime, discoSeed);
         }
 
         private void RasterizeTriangle(byte[] dst, int cellDi, int atlasW,
@@ -905,7 +907,8 @@ namespace Cubuild.Renderer
             bool hasAxes, Point3D uAxis, Point3D vAxis,
             double minU, double maxU, double minV, double maxV,
             int spanU, int spanV,
-            int tileW, int tileH, TextureRect tile, float shade, bool cutout, bool transparent, byte[] sourcePixels, int sourceAtlasW, int atlasPage)
+            int tileW, int tileH, TextureRect tile, float shade, bool cutout, bool transparent, byte[] sourcePixels, int sourceAtlasW, int atlasPage,
+            bool disco = false, float discoTime = 0.0f, float discoSeed = 0.0f)
         {
             float minX = Math.Min(Math.Min(p0.X, p1.X), p2.X);
             float maxX = Math.Max(Math.Max(p0.X, p1.X), p2.X);
@@ -972,11 +975,22 @@ namespace Cubuild.Renderer
                     if (du < 0.0) du += 1.0;
                     if (dv < 0.0) dv += 1.0;
 
+                    int di = cellDi + (py * atlasW + px) * 4;
+                    if (disco)
+                    {
+                        // Disco Block icon: paint the animated pattern straight into the icon cell
+                        // instead of sampling the glass tile.
+                        DiscoIconEval(discoTime, (float)du, (float)dv, discoSeed, out float dr, out float dg, out float db);
+                        dst[di + 0] = (byte)(dr * shade);
+                        dst[di + 1] = (byte)(dg * shade);
+                        dst[di + 2] = (byte)(db * shade);
+                        dst[di + 3] = 255;
+                        continue;
+                    }
                     int tx = tile.X + (int)(du * (tileW - 0.001f));
                     int ty = tile.Y + (int)(dv * (tileH - 0.001f));
                     int pageOffset = atlasPage > 0 ? (atlasPage - 1) * 256 : 0;
                     int si = (ty * sourceAtlasW + pageOffset + tx) * 4;
-                    int di = cellDi + (py * atlasW + px) * 4;
                     int alpha = sourcePixels[si + 3];
                     if (cutout && alpha < 128) continue; // sprite background falls away
 
@@ -1044,6 +1058,116 @@ namespace Cubuild.Renderer
             dst[di + 1] = (byte)(_atlasRgba[si + 1] * shade);
             dst[di + 2] = (byte)(_atlasRgba[si + 2] * shade);
             dst[di + 3] = _atlasRgba[si + 3];
+        }
+
+        // ---- Disco Block inventory icon ---------------------------------------------
+
+        // Static phase for the disco icon (the ImGui icon is a still, so it keeps one phase).
+        private const float DiscoIconTime = 0.35f;
+
+        private static float DiscoIconSmooth(float a, float b, float x)
+        {
+            float t = (float)System.Math.Clamp((double)(x - a) / (double)(b - a), 0.0, 1.0);
+            return t * t * (3.0f - 2.0f * t);
+        }
+
+        private static float DiscoIconMeta(float qx, float qy, float cx, float cy, float radius)
+        {
+            float dx = qx - cx, dy = qy - cy;
+            return (radius * radius) / Math.Max(dx * dx + dy * dy, 0.0008f);
+        }
+
+        private static float DiscoIconFractal(float ux, float uy, float time)
+        {
+            float ang = time * 0.23f;
+            float cx = (float)System.Math.Cos(ang * 1.3 + 1.1) * 0.7885f;
+            float cy = (float)System.Math.Sin(ang * 0.9) * 0.7885f;
+            float zx = ux, zy = uy;
+            float steps = 0.0f;
+            for (int i = 0; i < 8; i++)
+            {
+                float nx = zx * zx - zy * zy;
+                float ny = 2.0f * zx * zy;
+                zx = nx + cx; zy = ny + cy;
+                if (zx * zx + zy * zy > 8.0f) break;
+                steps += 1.0f;
+            }
+            return steps / 8.0f;
+        }
+
+        private static float DiscoIconSeed(MeshFace f)
+        {
+            float px = (float)f.BlockPosition.X, py = (float)f.BlockPosition.Y, pz = (float)f.BlockPosition.Z;
+            float nx = (float)f.Normal.X, ny = (float)f.Normal.Y, nz = (float)f.Normal.Z;
+            double d = (px * 1.7f + nx) * 12.9898 + (py * 1.7f + ny) * 78.233 + (pz * 1.7f + nz) * 37.719;
+            double s = System.Math.Sin(d) * 43758.5453;
+            return (float)(s - System.Math.Floor(s));
+        }
+
+        // Disco pattern evaluation at pattern-space (u, v) in [-1, 1]^2, seeded per block+face.
+        private static void DiscoIconEval(float time, float u, float v, float seed, out float r, out float g, out float b)
+        {
+            float t = time + seed * 11.0f;
+            float p0 = u * 2.0f - 1.0f;
+            float p1 = v * 2.0f - 1.0f;
+            float ca = (float)System.Math.Cos(t * 0.27f);
+            float sa = (float)System.Math.Sin(t * 0.27f);
+            float xp = p0 * ca - p1 * sa;
+            float yp = p0 * sa + p1 * ca;
+            float qx = xp, qy = yp;
+            float nqx = qx + 0.45f * (float)System.Math.Sin(qy * 3.1f + t * 1.3f + seed * 5.0f);
+            float nqy = qy + 0.45f * (float)System.Math.Cos(qx * 2.9f - t * 1.1f + seed);
+            qx = nqx; qy = nqy;
+            float nnx = qx + 0.24f * (float)System.Math.Sin(qy * 6.3f - t * 0.9f);
+            float nny = qy + 0.24f * (float)System.Math.Cos(qx * 5.7f + t * 1.7f);
+            qx = nnx; qy = nny;
+            float angle = (float)System.Math.Atan2(qy, qx);
+            float dist = (float)System.Math.Sqrt(qx * qx + qy * qy);
+            float swirl = (float)System.Math.Sin(dist * 8.0f - t * 2.5f + angle * 3.0f + seed * 6.0f);
+            float bands = (float)System.Math.Sin(qx * 9.0f + (float)System.Math.Sin(qy * 5.0f + t * 1.2f) * 2.0f - t * 1.6f);
+            float plasma = 0.5f + 0.5f * (float)System.Math.Sin(swirl * 2.0f + bands * 1.5f + t * 0.8f);
+            float c1x = (float)System.Math.Sin(t * 0.83f + seed * 4.0f) * 0.62f;
+            float c1y = (float)System.Math.Cos(t * 0.61f) * 0.62f;
+            float c2x = (float)System.Math.Cos(t * 0.57f + 1.7f) * 0.55f;
+            float c2y = (float)System.Math.Sin(t * 0.91f + seed * 2.0f) * 0.55f;
+            float c3x = (float)System.Math.Sin(t * 0.71f + 3.2f) * 0.70f;
+            float c3y = (float)System.Math.Cos(t * 0.77f + seed) * 0.70f;
+            float c4x = (float)System.Math.Cos(t * 1.07f + seed * 1.3f) * 0.48f;
+            float c4y = (float)System.Math.Sin(t * 0.65f + 2.4f) * 0.48f;
+            float m = DiscoIconMeta(qx, qy, c1x, c1y, 0.42f) + DiscoIconMeta(qx, qy, c2x, c2y, 0.36f) + DiscoIconMeta(qx, qy, c3x, c3y, 0.40f) + DiscoIconMeta(qx, qy, c4x, c4y, 0.32f);
+            float globs = DiscoIconSmooth(0.85f, 1.9f, m);
+            float f1 = DiscoIconFractal(qx * 1.35f, qy * 1.35f, t);
+            float f2 = DiscoIconFractal(qx * 2.1f, qy * 2.1f, t * 0.8f + 2.0f);
+            float hue = t * 0.42f + seed * 3.0f + plasma * 1.2f + globs * 0.7f + f1 * 2.5f;
+            float pal1r = 0.5f + 0.5f * (float)System.Math.Cos(hue);
+            float pal1g = 0.5f + 0.5f * (float)System.Math.Cos(hue + 2.1f);
+            float pal1b = 0.5f + 0.5f * (float)System.Math.Cos(hue + 4.2f);
+            float pal2r = 0.5f + 0.5f * (float)System.Math.Cos(-hue * 0.8f + 1.0f + 1.0f);
+            float pal2g = 0.5f + 0.5f * (float)System.Math.Cos(-hue * 0.8f + 1.0f + 3.3f);
+            float pal2b = 0.5f + 0.5f * (float)System.Math.Cos(-hue * 0.8f + 1.0f + 5.1f);
+            float mixf = (qy * 0.5f + 0.5f) + swirl * 0.12f;
+            float mclamp = (float)System.Math.Clamp(mixf, 0.0f, 1.0f);
+            float cr = pal1r + (pal2r - pal1r) * mclamp;
+            float cg = pal1g + (pal2g - pal1g) * mclamp;
+            float cb = pal1b + (pal2b - pal1b) * mclamp;
+            float gr = cr + (1.0f - cr) * globs * 0.55f;
+            float gg = cg + (1.0f - cg) * globs * 0.55f;
+            float gb = cb + (1.0f - cb) * globs * 0.55f;
+            float fr = cr + (0.8f - cr) * (f1 * f1 * f1) * 0.55f;
+            float fg = cg + (1.0f - cg) * (f1 * f1 * f1) * 0.55f;
+            float fb = cb + (0.65f - cb) * (f1 * f1 * f1) * 0.55f;
+            float orr = cr + (1.0f - cr) * (f2 * f2) * 0.35f;
+            float og = cg + (0.65f - cg) * (f2 * f2) * 0.35f;
+            float ob = cb + (0.2f - cb) * (f2 * f2) * 0.35f;
+            float lr = fr * (0.70f + 0.50f * plasma);
+            float lg = gg * (0.70f + 0.50f * plasma);
+            float lb = gb * (0.70f + 0.50f * plasma);
+            float rr = lr * (0.88f + 0.12f * (float)System.Math.Sin(t * 1.5f + seed * 4.0f));
+            float rg = lg * (0.88f + 0.12f * (float)System.Math.Sin(t * 1.5f + seed * 4.0f + 0.3f));
+            float rb = lb * (0.88f + 0.12f * (float)System.Math.Sin(t * 1.5f + seed * 4.0f + 0.6f));
+            r = (float)System.Math.Clamp(rr, 0.0f, 1.0f);
+            g = (float)System.Math.Clamp(rg, 0.0f, 1.0f);
+            b = (float)System.Math.Clamp(rb, 0.0f, 1.0f);
         }
 
         // ---- entity icons ----------------------------------------------------------

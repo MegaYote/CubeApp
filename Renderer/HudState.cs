@@ -125,6 +125,8 @@ namespace Cubuild.Renderer
         public bool FrontierProgression;
         /// <summary>Enables the more costly staged mirror-reflection shader.</summary>
         public bool FancyReflections;
+        /// <summary>When true, the Disco Block is drawn with its 16x16 pixel filter.</summary>
+        public bool AdvancedDiscoMechanics;
         /// <summary>Debug text for the sapling being looked at (F3), or empty.</summary>
         public string SaplingGrowthText;
 

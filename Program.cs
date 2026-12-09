@@ -181,6 +181,7 @@ namespace Cubuild
         {
             var loadedSettings = GameSettings.Load(UserDataPaths.SettingsFile);
             _gameSettings.FancyReflections = loadedSettings.FancyReflections;
+            _gameSettings.AdvancedDiscoMechanics = loadedSettings.AdvancedDiscoMechanics;
             BlockRegistry.LoadDefault();
             CustomBlockStore.Load();
             BlockRegistry.AppendCustomBlocks(CustomBlockStore.Records);

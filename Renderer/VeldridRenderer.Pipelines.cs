@@ -235,8 +235,11 @@ vec3 discoColor(float time, vec2 localUv, ivec3 absBlock, uint faceDirection) {
 
     // 16x16 texel grid per block face: sample the pattern at texel centres so the disco
     // surface keeps exactly the same pixel scale as every other 16x16 block texture.
+    // cameraPos.w gates the filter (the Advanced Disco Mechanics setting): off = smooth.
     vec2 faceUv = fract(localUv);
-    faceUv = (min(floor(faceUv * 16.0), 15.0) + 0.5) / 16.0;
+    if (cameraPos.w > 0.5) {
+        faceUv = (min(floor(faceUv * 16.0), 15.0) + 0.5) / 16.0;
+    }
     vec2 p = faceUv * 2.0 - 1.0;
     float a = t * 0.27;
     float ca = cos(a), sa = sin(a);
@@ -353,6 +356,13 @@ void main() {
             _fogBuffer = factory.CreateBuffer(new BufferDescription(
                 (uint)(_fogParams.Length * sizeof(float)), BufferUsage.UniformBuffer | BufferUsage.Dynamic));
             _fogSet = factory.CreateResourceSet(new ResourceSetDescription(_fogLayout, _fogBuffer));
+
+            // Held-item Disco Block uniform (set 2) used by the held cube/slab fragment shaders.
+            _heldDiscoLayout = factory.CreateResourceLayout(new ResourceLayoutDescription(
+                new ResourceLayoutElementDescription("HeldDisco", ResourceKind.UniformBuffer, ShaderStages.Fragment)));
+            _heldDiscoBuffer = factory.CreateBuffer(new BufferDescription(
+                64, BufferUsage.UniformBuffer | BufferUsage.Dynamic));
+            _heldDiscoSet = factory.CreateResourceSet(new ResourceSetDescription(_heldDiscoLayout, _heldDiscoBuffer));
 
             var pipelineDesc = new GraphicsPipelineDescription()
             {
@@ -1575,6 +1585,9 @@ void main() {
             // around the shape, block tiles are opaque (the discard never fires for them).
             // vSlice darkens the copies of the stack toward the back, so the sliver of edge
             // pixels that peeks out reads as the shaded side of a solid body.
+            // HeldDisco (set 2) carries the Disco Block switch: x = enabled, y = clock seconds,
+            // z = phase seed, w = pixelate toggle. When enabled the held surface paints the same
+            // animated Disco Block pattern as the world pass instead of sampling the tile.
             string heldFsCode = @"#version 450
 layout(location=0) in vec2 vLocalUV;
 layout(location=1) in vec4 vTileRect;
@@ -1582,8 +1595,85 @@ layout(location=2) in vec4 vColor;
 layout(location=3) in float vSlice;
 layout(location=4) flat in uint vCustomAtlas;
 layout(set=1, binding=0) uniform sampler2D uTex;
+layout(set=2, binding=0) uniform HeldDisco { vec4 disco; };
 layout(location=0) out vec4 outColor;
+float heldDiscoHash(vec3 p) {
+    return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+vec3 heldDiscoHueShift(vec3 color, float angle) {
+    const vec3 axis = vec3(0.5773502691896258);
+    float c = cos(angle);
+    return color * c + cross(axis, color) * sin(angle) + axis * dot(axis, color) * (1.0 - c);
+}
+vec3 heldDiscoPalette(vec3 base, float hue) {
+    vec3 shifted = heldDiscoHueShift(base, hue);
+    float luma = dot(shifted, vec3(0.299, 0.587, 0.114));
+    return clamp(mix(vec3(luma), shifted, 1.4), 0.0, 1.0);
+}
+float heldDiscoFractal(vec2 uv, float time) {
+    float ang = time * 0.23;
+    vec2 c = vec2(0.7885 * cos(ang * 1.3 + 1.1), 0.7885 * sin(ang * 0.9));
+    vec2 z = uv;
+    float steps = 0.0;
+    for (int i = 0; i < 8; i++) {
+        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+        if (dot(z, z) > 8.0) break;
+        steps += 1.0;
+    }
+    return steps / 8.0;
+}
+float heldDiscoMetaball(vec2 p, vec2 center, float radius) {
+    vec2 d = p - center;
+    return (radius * radius) / max(dot(d, d), 0.0008);
+}
+vec3 heldDiscoColor(float time, vec2 localUv, uint faceDirection, float seed) {
+    vec3 faceNormal = vec3(0.0, 0.0, -1.0);
+    if (faceDirection == 1u) faceNormal = vec3(1.0, 0.0, 0.0);
+    else if (faceDirection == 2u) faceNormal = vec3(-1.0, 0.0, 0.0);
+    else if (faceDirection == 3u) faceNormal = vec3(0.0, 1.0, 0.0);
+    else if (faceDirection == 4u) faceNormal = vec3(0.0, -1.0, 0.0);
+    else if (faceDirection == 5u) faceNormal = vec3(0.0, 0.0, 1.0);
+    float t = time + seed * 11.0;
+    vec2 faceUv = fract(localUv);
+    if (disco.w > 0.5) faceUv = (min(floor(faceUv * 16.0), 15.0) + 0.5) / 16.0;
+    vec2 p = faceUv * 2.0 - 1.0;
+    float a = t * 0.27;
+    float ca = cos(a), sa = sin(a);
+    p = mat2(ca, sa, -sa, ca) * p;
+    vec2 q = p;
+    q += 0.45 * vec2(sin(q.y * 3.1 + t * 1.3 + seed * 5.0), cos(q.x * 2.9 - t * 1.1 + seed));
+    q += 0.24 * vec2(sin(q.y * 6.3 - t * 0.9), cos(q.x * 5.7 + t * 1.7));
+    float angle = atan(q.y, q.x);
+    float swirl = sin(length(q) * 8.0 - t * 2.5 + angle * 3.0 + seed * 6.0);
+    float bands = sin(q.x * 9.0 + sin(q.y * 5.0 + t * 1.2) * 2.0 - t * 1.6);
+    float plasma = 0.5 + 0.5 * sin(swirl * 2.0 + bands * 1.5 + t * 0.8);
+    vec2 c1 = vec2(sin(t * 0.83 + seed * 4.0), cos(t * 0.61)) * 0.62;
+    vec2 c2 = vec2(cos(t * 0.57 + 1.7), sin(t * 0.91 + seed * 2.0)) * 0.55;
+    vec2 c3 = vec2(sin(t * 0.71 + 3.2), cos(t * 0.77 + seed)) * 0.70;
+    vec2 c4 = vec2(cos(t * 1.07 + seed * 1.3), sin(t * 0.65 + 2.4)) * 0.48;
+    float m = heldDiscoMetaball(q, c1, 0.42) + heldDiscoMetaball(q, c2, 0.36) + heldDiscoMetaball(q, c3, 0.40) + heldDiscoMetaball(q, c4, 0.32);
+    float globs = smoothstep(0.85, 1.9, m);
+    float f1 = heldDiscoFractal(q * 1.35 + vec2(t * 0.04, -t * 0.03), t);
+    float f2 = heldDiscoFractal(q * 2.1 + vec2(cos(t * 0.21), sin(t * 0.17)), t * 0.8 + 2.0);
+    float hue = t * 0.42 + seed * 3.0 + plasma * 1.2 + globs * 0.7 + f1 * 2.5;
+    vec3 pal1 = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + hue);
+    vec3 pal2 = 0.5 + 0.5 * cos(vec3(1.0, 3.3, 5.1) - hue * 0.8 + 1.0);
+    vec3 col = mix(pal1, pal2, clamp(q.y * 0.5 + 0.5 + swirl * 0.12, 0.0, 1.0));
+    col = heldDiscoPalette(col, hue * 0.8);
+    col = mix(col, vec3(1.0, 0.12, 0.85), globs * 0.55);
+    col += vec3(0.80, 1.0, 1.0) * pow(f1, 1.5) * 0.55;
+    col += vec3(1.0, 0.65, 0.20) * pow(f2, 2.0) * 0.35;
+    col *= 0.70 + 0.50 * plasma;
+    col *= 0.88 + 0.12 * sin(t * 1.5 + seed * 4.0);
+    return clamp(col, 0.0, 1.0);
+}
 void main() {
+    // Disco Block in hand: paint the animated pattern instead of the atlas tile.
+    if (disco.x > 0.5) {
+        vec3 col = heldDiscoColor(disco.y, vLocalUV, 0u, disco.z);
+        outColor = vec4(col, 1.0);
+        return;
+    }
     vec2 atlasUV = fract(vLocalUV) * vTileRect.zw + vTileRect.xy;
     if (vCustomAtlas != 4u) atlasUV.x = (atlasUV.x + float(vCustomAtlas)) * 0.25;
     vec4 tex = texture(uTex, atlasUV);
@@ -1618,7 +1708,7 @@ void main() {
                 DepthStencilState = DepthStencilStateDescription.Disabled,
                 RasterizerState = new RasterizerStateDescription(FaceCullMode.Back, PolygonFillMode.Solid, FrontFace.CounterClockwise, true, false),
                 PrimitiveTopology = PrimitiveTopology.TriangleList,
-                ResourceLayouts = new[] { _projViewLayout, _textureLayout },
+                ResourceLayouts = new[] { _projViewLayout, _textureLayout, _heldDiscoLayout },
                 ShaderSet = new ShaderSetDescription(new[] { heldVertexLayout, heldInstanceLayout }, new[] { heldBlockShaders[0], heldBlockShaders[1] }),
                 Outputs = _sc.Framebuffer.OutputDescription
             });
@@ -1629,7 +1719,7 @@ void main() {
                 // Double-sided: the card is a flat quad and must read from either side.
                 RasterizerState = new RasterizerStateDescription(FaceCullMode.None, PolygonFillMode.Solid, FrontFace.CounterClockwise, true, false),
                 PrimitiveTopology = PrimitiveTopology.TriangleList,
-                ResourceLayouts = new[] { _projViewLayout, _textureLayout },
+                ResourceLayouts = new[] { _projViewLayout, _textureLayout, _heldDiscoLayout },
                 ShaderSet = new ShaderSetDescription(new[] { heldVertexLayout, heldInstanceLayout }, new[] { heldCardShaders[0], heldCardShaders[1] }),
                 Outputs = _sc.Framebuffer.OutputDescription
             });

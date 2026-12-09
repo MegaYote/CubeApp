@@ -401,6 +401,7 @@ namespace Cubuild
                 menu.SelectedResolutionScale = ResolutionScale;
                 menu.SelectedPixelatedUpscale = PixelatedUpscale;
                 menu.SelectedFancyReflections = _gameSettings.FancyReflections;
+                menu.SelectedAdvancedDiscoMechanics = _gameSettings.AdvancedDiscoMechanics;
             }
             _settingsWasOpen = menu.Screen == GameScreen.Settings;
 
@@ -596,6 +597,11 @@ namespace Cubuild
             if (menu.FancyReflectionsChanged)
             {
                 _gameSettings.FancyReflections = menu.SelectedFancyReflections;
+                _gameSettings.Save(UserDataPaths.SettingsFile);
+            }
+            if (menu.AdvancedDiscoMechanicsChanged)
+            {
+                _gameSettings.AdvancedDiscoMechanics = menu.SelectedAdvancedDiscoMechanics;
                 _gameSettings.Save(UserDataPaths.SettingsFile);
             }
             menu.ResetFlags();

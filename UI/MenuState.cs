@@ -131,6 +131,8 @@ namespace Cubuild
         public bool PixelFilterChanged;
         public bool SelectedFancyReflections;
         public bool FancyReflectionsChanged;
+        public bool SelectedAdvancedDiscoMechanics;
+        public bool AdvancedDiscoMechanicsChanged;
 
         public void ResetFlags()
         {
@@ -155,6 +157,7 @@ namespace Cubuild
             ResolutionScaleChanged = false;
             PixelFilterChanged = false;
             FancyReflectionsChanged = false;
+            AdvancedDiscoMechanicsChanged = false;
         }
 
         private static byte[] CreateDefaultCustomPixels()

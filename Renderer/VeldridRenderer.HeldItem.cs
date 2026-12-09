@@ -164,6 +164,15 @@ namespace Cubuild.Renderer
             cl.SetPipeline(pipeline);
             cl.SetGraphicsResourceSet(0, _handProjSet);
             cl.SetGraphicsResourceSet(1, textureSet);
+            // Disco Block switch for the held surface: mirror blocks in hand paint the animated
+            // pattern (gated by the Advanced Disco Mechanics setting) instead of the atlas tile.
+            _heldDiscoParams[0] = BlockRegistry.IsMirror(id) && _hud.AdvancedDiscoMechanics ? 1f : 0f;
+            _heldDiscoParams[1] = (float)_mirrorColorClock.Elapsed.TotalSeconds;
+            _heldDiscoParams[2] = (float)id * 0.6180339887f;
+            _heldDiscoParams[2] -= (float)Math.Floor(_heldDiscoParams[2]);
+            _heldDiscoParams[3] = _hud.AdvancedDiscoMechanics ? 1f : 0f;
+            cl.UpdateBuffer(_heldDiscoBuffer, 0, _heldDiscoParams);
+            cl.SetGraphicsResourceSet(2, _heldDiscoSet);
             cl.SetVertexBuffer(0, sprite ? _heldCardVertexBuffer : _itemDropVertexBuffer);
             cl.SetIndexBuffer(sprite ? _heldCardIndexBuffer : _itemDropIndexBuffer, IndexFormat.UInt16);
 

@@ -11,6 +11,9 @@ namespace Cubuild
         // opt-out for machines that would rather skip the extra reflected scene passes.
         public bool FancyReflections { get; set; } = true;
 
+        /// <summary>Controls the Disco Block's 16x16 pixel filter.</summary>
+        public bool AdvancedDiscoMechanics { get; set; } = true;
+
         public static GameSettings Load(string path)
         {
             if (!File.Exists(path)) return new GameSettings();

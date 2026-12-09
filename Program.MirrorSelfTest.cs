@@ -18,10 +18,13 @@ namespace Cubuild
                 string settingsPath = Path.Combine(tempDirectory, "settings.json");
                 var defaults = GameSettings.Load(settingsPath);
                 if (!defaults.FancyReflections) throw new Exception("settings default");
+                if (!defaults.AdvancedDiscoMechanics) throw new Exception("disco settings default");
                 defaults.FancyReflections = true;
+                defaults.AdvancedDiscoMechanics = true;
                 defaults.Save(settingsPath);
                 var loaded = GameSettings.Load(settingsPath);
                 if (!loaded.FancyReflections) throw new Exception("settings round-trip");
+                if (!loaded.AdvancedDiscoMechanics) throw new Exception("disco settings round-trip");
                 if (VeldridRenderer.GetMirrorReflectionMode(false)
                     != VeldridRenderer.MirrorReflectionMode.BasicScreenSpace
                     || VeldridRenderer.GetMirrorReflectionMode(loaded.FancyReflections)
@@ -49,6 +52,7 @@ namespace Cubuild
                     throw new Exception("standard game settings path");
                 ValidateMirrorShaderCompiles();
                 ValidateWorldDiscoShaderCompiles();
+                ValidateHeldDiscoShaderCompiles();
 
                 BlockRegistry.LoadDefault();
                 int mirrorId = BlockRegistry.GetId("mirror");
@@ -173,7 +177,8 @@ namespace Cubuild
                     || !fragmentSource.Contains("float discoFractal(", StringComparison.Ordinal)
                     || !fragmentSource.Contains("floor(faceUv * 16.0)", StringComparison.Ordinal)
                     || !fragmentSource.Contains("ivec3 absBlock, uint faceDirection", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("discoHash(vec3(absBlock)", StringComparison.Ordinal))
+                    || !fragmentSource.Contains("discoHash(vec3(absBlock)", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("if (cameraPos.w > 0.5)", StringComparison.Ordinal))
                     throw new Exception("disco world shader contract");
                 var compiled = SpirvCompilation.CompileGlslToSpirv(fragmentSource, "main",
                     ShaderStages.Fragment, GlslCompileOptions.Default);
@@ -187,6 +192,35 @@ namespace Cubuild
                 using var d3dShader = graphicsDevice.ResourceFactory.CreateFromSpirv(
                     new ShaderDescription(ShaderStages.Fragment, compiled.SpirvBytes, "main"));
                 Console.WriteLine("PASS headless D3D11 world disco fragment shader compilation");
+            }
+
+            static void ValidateHeldDiscoShaderCompiles()
+            {
+                string sourcePath = Path.Combine(Environment.CurrentDirectory, "Renderer", "VeldridRenderer.Pipelines.cs");
+                string sourceFile = File.ReadAllText(sourcePath);
+                const string startMarker = "string heldFsCode = @\"";
+                int start = sourceFile.IndexOf(startMarker, StringComparison.Ordinal);
+                if (start < 0) throw new Exception("held disco shader source marker");
+                start += startMarker.Length;
+                int end = sourceFile.IndexOf("\";", start, StringComparison.Ordinal);
+                if (end < 0) throw new Exception("held disco shader source terminator");
+                string fragmentSource = sourceFile[start..end];
+                if (!fragmentSource.Contains("vec4 disco;", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("if (disco.x > 0.5)", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("heldDiscoColor(", StringComparison.Ordinal))
+                    throw new Exception("held disco shader contract");
+                var compiled = SpirvCompilation.CompileGlslToSpirv(fragmentSource, "main",
+                    ShaderStages.Fragment, GlslCompileOptions.Default);
+                if (compiled.SpirvBytes.Length == 0) throw new Exception("held disco fragment shader compilation");
+
+                if (!GraphicsDevice.IsBackendSupported(GraphicsBackend.Direct3D11))
+                    throw new Exception("D3D11 held disco shader selftest requires a supported Direct3D 11 device");
+                var options = new GraphicsDeviceOptions(false, PixelFormat.D24_UNorm_S8_UInt, false,
+                    ResourceBindingModel.Improved, true, true);
+                using var graphicsDevice = GraphicsDevice.CreateD3D11(options);
+                using var d3dShader = graphicsDevice.ResourceFactory.CreateFromSpirv(
+                    new ShaderDescription(ShaderStages.Fragment, compiled.SpirvBytes, "main"));
+                Console.WriteLine("PASS headless D3D11 held disco fragment shader compilation");
             }
 
             static void ValidateProjectionAndFaceSelection()

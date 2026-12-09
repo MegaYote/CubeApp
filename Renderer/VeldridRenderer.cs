@@ -55,6 +55,13 @@ namespace Cubuild.Renderer
         private DeviceBuffer _fogBuffer;
         private ResourceLayout _fogLayout;
         private ResourceSet _fogSet;
+        // Held-item Disco Block params (set 2): x = enabled, y = clock seconds, z = phase seed,
+        // w = pixelate toggle. Lets the held-item fragment shader branch onto the same animated
+        // Disco Block pattern the world pass draws, without new instance data.
+        private DeviceBuffer _heldDiscoBuffer;
+        private ResourceLayout _heldDiscoLayout;
+        private ResourceSet _heldDiscoSet;
+        private readonly float[] _heldDiscoParams = new float[4];
         // FogParams carries the per-frame shadow controls and 3x32 packed cloud-shadow rows.
         private const int FogParamsValueCount = 32;
         private const int CloudShadowLayerCount = 3;

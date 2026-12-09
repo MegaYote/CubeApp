@@ -148,6 +148,7 @@ namespace Cubuild
                     WorldGenCurrent = GameWorld.GenerationVersion,
                     IsMinecraftMode = false,
                     FancyReflections = _gameSettings.FancyReflections,
+                    AdvancedDiscoMechanics = _gameSettings.AdvancedDiscoMechanics,
                     SaplingGrowthText = string.Empty,
                 };
             }
@@ -276,6 +277,7 @@ namespace Cubuild
                 SmeltStatus = World.SmeltStatus,
                 IsMinecraftMode = World.IsMinecraftMode,
                 FancyReflections = _gameSettings.FancyReflections,
+                AdvancedDiscoMechanics = _gameSettings.AdvancedDiscoMechanics,
                 FrontierProgression = World.FrontierProgression,
                 SaplingGrowthText = saplingText,
                 PlayerHealth = World.LocalPlayer.Health,

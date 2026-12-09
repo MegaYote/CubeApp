@@ -50,7 +50,7 @@ namespace Cubuild.Renderer
                 _fogParams[9] = _renderCameraPosition.Y;
                 _fogParams[10] = _renderCameraPosition.Z;
             }
-            _fogParams[11] = 1f;
+            _fogParams[11] = _hud.AdvancedDiscoMechanics ? 1f : 0f; // cameraPos.w: Disco Block pixel filter
 
             // Hidden mining cell: the world shaders discard fragments inside this cell so the
             // shrinking-block overlay shows through while a block is being mined.
