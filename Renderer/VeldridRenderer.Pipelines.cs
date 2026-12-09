@@ -2237,7 +2237,7 @@ void main() {
                 0.30 + 0.10 * float(b) + 0.10 * sin(auroraTime.x + float(b) * 2.0),
                 0.90 - 0.10 * float(b) + 0.10 * cos(auroraTime.x + float(b) * 2.0),
                 0.60 + 0.10 * float(b) + 0.10 * sin(auroraTime.x * 1.7 + float(b) * 2.0));
-            col += ribbonColor * v * aurora.w * pow(clamp(elevation, -0.2, 1.0), 2.0) * 3.5;
+            col += ribbonColor * v * aurora.w * pow(clamp(elevation, -0.2, 1.0), 2.0) * 8.0;
         }
         auroraCol = col;
     }
