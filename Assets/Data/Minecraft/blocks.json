@@ -1386,6 +1386,15 @@
       "texture": "0,5",
       "mapColor": "#AEBAC4",
       "hardness": 2.5
+    },
+    {
+      "id": "disco",
+      "displayName": "Disco Block",
+      "material": "misc",
+      "disco": true,
+      "texture": "0,5",
+      "mapColor": "#AEBAC4",
+      "hardness": 2.5
     }
   ]
 }

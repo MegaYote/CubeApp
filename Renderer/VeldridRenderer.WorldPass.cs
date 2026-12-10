@@ -15,7 +15,8 @@ namespace Cubuild.Renderer
             IndirectDrawIndexedArguments[] scratch,
             Pipeline pipeline,
             ref uint[] cullData,
-            bool useHzb = false)
+            bool useHzb = false,
+            bool forceCpuCull = false)
         {
             if (commands.Count == 0)
             {
@@ -23,7 +24,7 @@ namespace Cubuild.Renderer
             }
 
             uint drawCount;
-            if (_gpuCullEnabled && _gpuCullSupported)
+            if (!forceCpuCull && _gpuCullEnabled && _gpuCullSupported)
             {
                 // GPU-assisted culling: compute pass writes the args, we draw ALL commands and
                 // culled chunks simply have InstanceCount=0 (no CPU scan, no compaction).

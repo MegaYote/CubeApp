@@ -808,7 +808,7 @@ namespace Cubuild.Renderer
                 }
             }
 
-            bool disco = BlockRegistry.IsMirror(blockId);
+            bool disco = BlockRegistry.IsDisco(blockId);
             float discoTime = DiscoIconTime;
             for (int i = 0; i < faces.Count; i++)
             {

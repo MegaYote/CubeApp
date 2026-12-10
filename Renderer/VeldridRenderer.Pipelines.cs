@@ -100,7 +100,7 @@ void main() {{
     vLightPacked = skyLight | (blockLight << 4);
     vFaceDirection = (aPack3 >> 27) & 0x7u;
     vCustomAtlas = (aPack3 >> 30) & 0x3u;
-    float alpha = mode == 0u ? float(alphaByte) / 255.0 : (mode == 1u ? -100.0 : (mode == {MirrorAlphaMode}u ? {MirrorAlphaSentinel.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} : -200.0));
+    float alpha = mode == 0u ? float(alphaByte) / 255.0 : (mode == 1u ? -100.0 : (mode == {MirrorAlphaMode}u ? (alphaByte == {RealMirrorAlphaByte}u ? {RealMirrorAlphaSentinel.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} : {MirrorAlphaSentinel.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}) : -200.0));
     vColor = vec4(shade, shade, shade, alpha);
     vec3 relativePos = aPosition + vec3(aOrigin - renderOrigin.xyz);
     vWorldPos = relativePos;
@@ -296,9 +296,11 @@ void main() {
     if (vCustomAtlas != 4u) atlasUV.x = (atlasUV.x + float(vCustomAtlas)) * 0.25;
     vec4 tex = texture(uAtlas, atlasUV);
     if (vCustomAtlas != 0u && tex.a < 0.5) discard;
-    // Disco Block faces are shaded right here instead of by the mirror pass: this pass is the
-    // one guaranteed to reach the screen, and fogColor.w carries a per-frame clock, so the
-    // pattern animates on its own even when the camera never moves.
+    // Real mirror faces (sentinel -301) are skipped here: the planar reflection pass owns the
+    // whole surface. Disco Block faces (sentinel -300) are shaded right here instead: this pass
+    // is the one guaranteed to reach the screen, and fogColor.w carries a per-frame clock, so
+    // the pattern animates on its own even when the camera never moves.
+    if (vColor.a < -300.5) discard;
     if (vColor.a < -250.0) {
         vec3 disco = discoColor(fogColor.w, vLocalUV, vAbsBlock, vFaceDirection);
         // Stay bright regardless of scene light so the block never goes black at night.

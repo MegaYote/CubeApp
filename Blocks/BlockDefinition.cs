@@ -31,6 +31,9 @@ namespace Cubuild
         public bool CustomAtlas { get; set; }
         /// <summary>True when faces use the prototype mirror material shader path.</summary>
         public bool Mirror { get; set; }
+        /// <summary>True for the Disco Block: faces use the animated disco shader path (distinct
+        /// from real reflective mirrors, which use the planar reflection pass).</summary>
+        public bool Disco { get; set; }
         /// <summary>One of the runtime atlas pages: stock 0, custom 1..3.</summary>
         public int AtlasPage { get; set; }
         public TextureRect? EastTexture { get; set; }

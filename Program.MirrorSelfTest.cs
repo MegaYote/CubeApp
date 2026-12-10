@@ -41,7 +41,9 @@ namespace Cubuild
                     || VeldridRenderer.PlanarMirrorMinSize < 32
                     || VeldridRenderer.PlanarMirrorResolutionDivisor < 1
                     || VeldridRenderer.MirrorAlphaMode != 3u
-                    || VeldridRenderer.MirrorAlphaSentinel >= -250f)
+                    || VeldridRenderer.MirrorAlphaSentinel != -300f
+                    || VeldridRenderer.RealMirrorAlphaSentinel != -301f
+                    || VeldridRenderer.RealMirrorAlphaByte != 254u)
                     throw new Exception("mirror shader/resource packing");
                 ValidateProjectionAndFaceSelection();
                 string expectedDataRoot = Path.Combine(
@@ -79,6 +81,11 @@ namespace Cubuild
                 if (!BlockRegistry.IsMirror(mirrorId) || !BlockRegistry.IsOpaque(mirrorId)
                     || !BlockRegistry.IsSolid(mirrorId) || BlockRegistry.MaterialOf(mirrorId) != "misc")
                     throw new Exception("mirror material classification");
+                int discoId = BlockRegistry.GetId("disco");
+                if (discoId == mirrorId || !BlockRegistry.IsDisco(discoId) || BlockRegistry.IsMirror(discoId)
+                    || !BlockRegistry.IsOpaque(discoId) || !BlockRegistry.IsSolid(discoId)
+                    || BlockRegistry.MaterialOf(discoId) != "misc")
+                    throw new Exception("disco material classification");
 
                 var normals = new[]
                 {
@@ -97,6 +104,9 @@ namespace Cubuild
                 var testFace = new MeshFace(Point3D.Zero, Point3D.Zero, Point3D.Zero, Point3D.Zero,
                     expectedTile, normals[0], Point3D.Zero, 1f, 1, 1, 15, 0, isMirror: true);
                 if (!testFace.IsMirror) throw new Exception("mirror-face tag");
+                var discoFace = new MeshFace(Point3D.Zero, Point3D.Zero, Point3D.Zero, Point3D.Zero,
+                    expectedTile, normals[0], Point3D.Zero, 1f, 1, 1, 15, 0, isDisco: true);
+                if (!discoFace.IsDisco || discoFace.IsMirror) throw new Exception("disco-face tag");
 
                 if (!ProgramSaveCompatibility()) throw new Exception("pre-mirror v29 stock migration classification");
 
@@ -105,6 +115,11 @@ namespace Cubuild
                 if (!BlockRegistry.IsMinecraftMode || !BlockRegistry.IsMirror(classicMirrorId)
                     || !BlockRegistry.IsOpaque(classicMirrorId) || !BlockRegistry.IsSolid(classicMirrorId))
                     throw new Exception("Classic mirror catalog");
+
+                int classicDiscoId = BlockRegistry.GetId("disco");
+                if (!BlockRegistry.IsDisco(classicDiscoId) || BlockRegistry.IsMirror(classicDiscoId)
+                    || !BlockRegistry.IsOpaque(classicDiscoId) || !BlockRegistry.IsSolid(classicDiscoId))
+                    throw new Exception("Classic disco catalog");
 
                 Console.WriteLine("PASS mirror settings/mode/cap/material/faces/projection/resources/save-compat");
             }
@@ -119,7 +134,8 @@ namespace Cubuild
             {
                 int current = BlockRegistry.StockCount;
                 if (!Program.IsCompatiblePreMirrorStockCount(current - 1, current)
-                    || Program.IsCompatiblePreMirrorStockCount(current - 2, current)) return false;
+                    || !Program.IsCompatiblePreMirrorStockCount(current - 2, current)
+                    || Program.IsCompatiblePreMirrorStockCount(current - 3, current)) return false;
 
                 var faces = new byte[CustomBlockStore.FaceCount][];
                 for (int face = 0; face < faces.Length; face++)
@@ -159,13 +175,12 @@ namespace Cubuild
                 int end = sourceFile.IndexOf("\";", start, StringComparison.Ordinal);
                 if (end < 0) throw new Exception("mirror shader source terminator");
                 string fragmentSource = sourceFile[start..end];
-                if (!fragmentSource.Contains("vec4 mirrorAnim;", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("vec4 mirrorWander;", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("float t = mirrorAnim.x;", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("float discoFractal(", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("float globs =", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("float plasma =", StringComparison.Ordinal))
-                    throw new Exception("trippy disco shader contract");
+                if (!fragmentSource.Contains("uniform MirrorSettings", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("mat4 reflectedProjView;", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("uMirrorScene", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("planarHit", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("vColor.a > -300.5", StringComparison.Ordinal))
+                    throw new Exception("planar reflection shader contract");
                 var compiled = SpirvCompilation.CompileGlslToSpirv(fragmentSource, "main",
                     ShaderStages.Fragment, GlslCompileOptions.Default);
                 if (compiled.SpirvBytes.Length == 0) throw new Exception("mirror fragment shader compilation");

@@ -1634,10 +1634,10 @@ private DeviceBuffer? _spriteVertexBuffer; // unit quad: corner(3) + uv(2) + sha
                 float alpha = f.Alpha;
                 uint alphaMode;
                 uint alphaByte;
-                if (f.IsMirror)
+                if (f.IsMirror || f.IsDisco)
                 {
-                    alphaMode = MirrorAlphaMode; // opaque mirror material; the mirror-only pass overlays it later
-                    alphaByte = 255;
+                    alphaMode = MirrorAlphaMode; // sentinel faces: disco (-300) or real mirror (-301 via alphaByte)
+                    alphaByte = f.IsMirror ? RealMirrorAlphaByte : 255u;
                 }
                 else if (alpha >= 1f)
                 {

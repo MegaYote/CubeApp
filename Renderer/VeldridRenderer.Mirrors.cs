@@ -19,6 +19,16 @@ namespace Cubuild.Renderer
         internal const int MirrorSettingsMatrixOffset = 16;
         internal const uint MirrorAlphaMode = 3u;
         internal const float MirrorAlphaSentinel = -300f;
+        // Real reflective mirrors share mode 3 but decode to -301 (alphaByte 254), so the main
+        // pass can skip them (the reflection pass owns those faces) while disco faces (-300)
+        // keep their main-pass disco shading. alphaByte is otherwise unused for sentinel faces.
+        internal const float RealMirrorAlphaSentinel = -301f;
+        internal const uint RealMirrorAlphaByte = 254u;
+        // MrCrayfish Furniture Mod-style virtual mirror camera: a square render from an eye
+        // just behind the pane looking at the player, stretched over the face (their defaults
+        // are 64px quality / 80 degree FOV; we render a bit larger and texel-quantize).
+        internal const float VirtualMirrorFovDegrees = 80f;
+        internal const uint VirtualMirrorMaxSize = 256u;
         internal static uint MirrorSettingsBufferSizeBytes => (uint)(MirrorSettingsFloatCount * sizeof(float));
         private Texture? _mirrorPlanarColorTexture;
         private Texture? _mirrorPlanarDepthTexture;
@@ -144,103 +154,91 @@ namespace Cubuild.Renderer
             VertexLayoutDescription vertexLayout)
         {
             const string fragmentCode = @"#version 450
-#extension GL_EXT_control_flow_attributes : require
 layout(location=0) in vec2 vLocalUV;
 layout(location=2) in vec4 vColor;
 layout(location=3) in vec3 vWorldPos;
+layout(location=5) flat in uint vLightPacked;
 layout(location=6) flat in uint vFaceDirection;
-layout(set=0, binding=0) uniform ProjectionView {
-    mat4 projView;
-    ivec4 renderOrigin;
-    vec4 mirrorAnim;   // x = seconds, advances every frame
-    vec4 mirrorWander; // xyz = wandering virtual eye, advances every frame
+layout(set=0, binding=0) uniform ProjectionView { mat4 projView; ivec4 renderOrigin; };
+layout(set=2, binding=0) uniform FogParams {
+    vec4 fogColor;
+    vec2 fogRange;
+    vec2 lightParams;
+    vec4 cameraPos;
+    vec4 hiddenCell;
+    vec4 cloudShadowSun;
+    vec4 cloudShadowScrollU;
+    vec4 cloudShadowScrollV;
+    vec4 cloudShadowAltitudes;
+    uvec4 cloudShadowRows[24];
+    vec4 worldOrigin;
 };
+layout(set=3, binding=0) uniform texture2D uMirrorScene;
+layout(set=3, binding=1) uniform sampler uMirrorSampler;
+layout(set=3, binding=2) uniform MirrorSettings {
+    vec4 mirrorOptions; // x = planar reflection available, y = debug visualization
+    vec4 fancyFaces[3]; // unused (kept for the std140 matrix offset)
+    mat4 reflectedProjView;
+};
+layout(set=3, binding=3) uniform texture2D uMirrorFallbackScene;
+layout(set=3, binding=4) uniform sampler uMirrorFallbackSampler;
 layout(location=0) out vec4 outColor;
-
 vec3 normalForFace(uint direction) {
     if (direction == 1u) return vec3(1.0, 0.0, 0.0);
     if (direction == 2u) return vec3(-1.0, 0.0, 0.0);
     if (direction == 3u) return vec3(0.0, 1.0, 0.0);
     if (direction == 4u) return vec3(0.0, -1.0, 0.0);
-    if (direction == 5u) return vec3(0.0, 0.0, 1.0);
+    if (direction == 5u) return vec3(1.0, 0.0, 0.0);
     return vec3(0.0, 0.0, -1.0);
 }
-float hash13(vec3 p) {
-    return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+vec3 faceUForDirection(uint direction) {
+    if (direction == 1u) return vec3(0.0, 0.0, -1.0);
+    if (direction == 2u) return vec3(0.0, 0.0, 1.0);
+    if (direction == 5u) return vec3(1.0, 0.0, 0.0);
+    if (direction == 6u) return vec3(-1.0, 0.0, 0.0);
+    return vec3(1.0, 0.0, 0.0);
 }
-vec3 hueShift(vec3 color, float angle) {
-    const vec3 axis = vec3(0.5773502691896258);
-    float c = cos(angle);
-    return color * c + cross(axis, color) * sin(angle) + axis * dot(axis, color) * (1.0 - c);
-}
-vec3 discoPalette(vec3 base, float hue) {
-    vec3 shifted = hueShift(base, hue);
-    float luma = dot(shifted, vec3(0.299, 0.587, 0.114));
-    return clamp(mix(vec3(luma), shifted, 1.4), 0.0, 1.0);
-}
-float discoFractal(vec2 uv, float time) {
-    float ang = time * 0.23;
-    vec2 c = vec2(0.7885 * cos(ang * 1.3 + 1.1), 0.7885 * sin(ang * 0.9));
-    vec2 z = uv;
-    float steps = 0.0;
-    [[loop]] for (int i = 0; i < 8; i++) {
-        z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
-        if (dot(z, z) > 8.0) break;
-        steps += 1.0;
-    }
-    return steps / 8.0;
-}
-float metaball(vec2 p, vec2 center, float radius) {
-    vec2 d = p - center;
-    return (radius * radius) / max(dot(d, d), 0.0008);
+vec3 faceVForDirection(uint direction) {
+    if (direction == 3u) return vec3(0.0, 0.0, -1.0);
+    if (direction == 4u) return vec3(0.0, 0.0, 1.0);
+    return vec3(0.0, -1.0, 0.0);
 }
 void main() {
-    if (vColor.a > -250.0) discard;
-    float t = mirrorAnim.x;
+    // Only real mirror faces reach here: disco faces (-300) are shaded by the main pass and
+    // everything else is ordinary geometry drawn by the scene passes.
+    if (vColor.a > -300.5) discard;
     vec3 normal = normalForFace(vFaceDirection);
-    float seed = hash13(floor(vWorldPos + normal * 0.5));
 
-    // Always-on drift: time and the wandering eye change every frame, independent of the camera.
-    vec2 p = fract(vLocalUV) * 2.0 - 1.0;
-    p += mirrorWander.xy * 0.07 + vec2(mirrorWander.z * 0.03);
-    float a = t * 0.27 + seed * 6.2831853;
-    float ca = cos(a), sa = sin(a);
-    p = mat2(ca, sa, -sa, ca) * p;
+    // Quantize the lookup to the same 16x16 texel grid as a block tile so the virtual-camera
+    // image reads as chunky pixels like every other block texture.
+    vec2 uv = fract(vLocalUV);
+    vec2 texelCenter = (floor(uv * 16.0) + 0.5) / 16.0;
 
-    // Domain-warped swirl field: folds, rings, and bands keep curling through each other.
-    vec2 q = p;
-    q += 0.45 * vec2(sin(q.y * 3.1 + t * 1.3 + seed * 5.0),
-                     cos(q.x * 2.9 - t * 1.1 + seed));
-    q += 0.24 * vec2(sin(q.y * 6.3 - t * 0.9), cos(q.x * 5.7 + t * 1.7));
-    float angle = atan(q.y, q.x);
-    float swirl = sin(length(q) * 8.0 - t * 2.5 + angle * 3.0 + seed * 6.0);
-    float bands = sin(q.x * 9.0 + sin(q.y * 5.0 + t * 1.2) * 2.0 - t * 1.6);
-    float plasma = 0.5 + 0.5 * sin(swirl * 2.0 + bands * 1.5 + t * 0.8);
-
-    // Metaball globs merge and split on their own clock.
-    vec2 c1 = vec2(sin(t * 0.83 + seed * 4.0), cos(t * 0.61)) * 0.62;
-    vec2 c2 = vec2(cos(t * 0.57 + 1.7), sin(t * 0.91 + seed * 2.0)) * 0.55;
-    vec2 c3 = vec2(sin(t * 0.71 + 3.2), cos(t * 0.77 + seed)) * 0.70;
-    vec2 c4 = vec2(cos(t * 1.07 + seed * 1.3), sin(t * 0.65 + 2.4)) * 0.48;
-    float m = metaball(q, c1, 0.42) + metaball(q, c2, 0.36)
-            + metaball(q, c3, 0.40) + metaball(q, c4, 0.32);
-    float globs = smoothstep(0.85, 1.9, m);
-
-    // Two morphing Julia layers give the moving filigree.
-    float f1 = discoFractal(q * 1.35 + vec2(t * 0.04, -t * 0.03), t);
-    float f2 = discoFractal(q * 2.1 + vec2(cos(t * 0.21), sin(t * 0.17)), t * 0.8 + 2.0);
-
-    float hue = t * 0.42 + seed * 3.0 + plasma * 1.2 + globs * 0.7 + f1 * 2.5;
-    vec3 pal1 = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + hue);
-    vec3 pal2 = 0.5 + 0.5 * cos(vec3(1.0, 3.3, 5.1) - hue * 0.8 + 1.0);
-    vec3 col = mix(pal1, pal2, clamp(q.y * 0.5 + 0.5 + swirl * 0.12, 0.0, 1.0));
-    col = discoPalette(col, hue * 0.8);
-    col = mix(col, vec3(1.0, 0.12, 0.85), globs * 0.55);
-    col += vec3(0.80, 1.0, 1.0) * pow(f1, 1.5) * 0.55;
-    col += vec3(1.0, 0.65, 0.20) * pow(f2, 2.0) * 0.35;
-    col *= 0.70 + 0.50 * plasma;
-    col *= 0.88 + 0.12 * sin(t * 1.5 + seed * 4.0);
-    outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    bool planarHit = false;
+    vec3 reflectedColor = vec3(0.0);
+    if (mirrorOptions.x > 0.5) {
+        // MrCrayfish-style: one virtual-camera render from just behind the nearest mirror
+        // face, looking toward the player, stretched over this face by its UVs.
+        reflectedColor = texture(sampler2D(uMirrorScene, uMirrorSampler), texelCenter).rgb;
+        planarHit = true;
+    }
+    if (!planarHit) {
+        // Basic mode (Fancy Reflections off) or the sample fell outside the reflected camera.
+        // Screen-space reflections cannot resolve a head-on mirror, and sampling the scene copy
+        // there returns whatever sits behind the pane - which is why the block read as
+        // invisible. Fall back to a dark polished surface so a mirror always looks solid.
+        reflectedColor = vec3(0.085, 0.095, 0.115);
+    }
+    // Debug visualization (mirrorOptions.y, CUBUILD_MIRROR_DEBUG=1): magenta = no planar
+    // sample, left half = the projected reflection, right half = planar texture stretched.
+    if (mirrorOptions.y > 0.5) {
+        if (!planarHit) { outColor = vec4(1.0, 0.0, 1.0, 1.0); return; }
+        outColor = uv.x < 0.5
+            ? vec4(reflectedColor, 1.0)
+            : vec4(texture(sampler2D(uMirrorScene, uMirrorSampler), uv).rgb, 1.0);
+        return;
+    }
+    outColor = vec4(reflectedColor * max(vColor.rgb, vec3(0.28)), 1.0);
 }";
 
             var fsSpirv = SpirvCompilation.CompileGlslToSpirv(fragmentCode, "main", ShaderStages.Fragment,
@@ -276,8 +274,10 @@ void main() {
         private void EnsureMirrorTargets(uint width, uint height, PixelFormat colorFormat,
             PixelFormat depthFormat, bool scaled)
         {
-            uint planarWidth = Math.Max(PlanarMirrorMinSize, width / PlanarMirrorResolutionDivisor);
-            uint planarHeight = Math.Max(PlanarMirrorMinSize, height / PlanarMirrorResolutionDivisor);
+            uint planarSize = Math.Clamp(Math.Min(width, height) / PlanarMirrorResolutionDivisor,
+                PlanarMirrorMinSize, VirtualMirrorMaxSize);
+            uint planarWidth = planarSize;
+            uint planarHeight = planarSize;
             if (_mirrorTargetWidth == width && _mirrorTargetHeight == height
                 && _mirrorPlanarWidth == planarWidth && _mirrorPlanarHeight == planarHeight
                 && _mirrorTargetFormat == colorFormat && _mirrorSceneTexture != null
@@ -392,20 +392,75 @@ void main() {
 
         private void DrawMirrorReflections(CommandList commandList, bool scaled)
         {
-            // Disco Block faces are shaded directly by the main world pass, which owns the
-            // per-frame clock (FogParams.fogColor.w). Redrawing them here would stack a second,
-            // differently timed pattern on top, so this pass only refreshes diagnostics.
-            if (!HasMirrorFaces || _drawCommands.Count == 0) return;
+            if (!HasMirrorFaces || _mirrorPipeline == null || _mirrorSceneSet == null
+                || _mirrorSceneTexture == null || _drawCommands.Count == 0) return;
+
+            _mirrorDrawCommands.Clear();
+            foreach (var draw in _drawCommands)
+                if (_mirrorFacesByChunk.ContainsKey(draw.Coord)) _mirrorDrawCommands.Add(draw);
+            if (_mirrorDrawCommands.Count == 0) return;
+
             UpdateMirrorCandidates();
-            WriteMirrorDiagnostics(scaled, ClampFancyMirrorFaceCount(_mirrorCandidates.Count));
-            DiscoLog("mirror pass skipped; disco shaded in main pass");
+
+            // Basic composite first (settings cleared: dark polished fallback), then the planar
+            // composite overwrites it when a reflected-camera render is available.
+            Array.Clear(_mirrorSettings);
+            commandList.UpdateBuffer(_mirrorSettingsBuffer!, 0, _mirrorSettings);
+            _activeMirrorTextureSet = _mirrorSceneSet;
+            commandList.SetFramebuffer(scaled ? _scaleFramebuffer! : _mirrorWorldFramebuffer!);
+            commandList.SetFullViewport(0);
+            DrawWorldPass(commandList, _mirrorDrawCommands, _indirectScratch, _mirrorPipeline, ref _mirrorCullData, forceCpuCull: true);
+
+            int selectedFaceCount = ClampFancyMirrorFaceCount(_mirrorCandidates.Count);
+            WriteMirrorDiagnostics(scaled, selectedFaceCount);
+            if (GetMirrorReflectionMode(_hud.FancyReflections) != MirrorReflectionMode.FancyPlanar
+                || selectedFaceCount == 0 || _mirrorPlanarFramebuffer == null || _mirrorPlanarSet == null
+                || !_viewProjection.HasValue)
+                return;
+
+            var originalViewProjection = _viewProjection.Value;
+            var originalRenderCameraPosition = _renderCameraPosition;
+            var originalSkyForward = _skyCameraForward;
+            var originalSkyRight = _skyCameraRight;
+            var originalSkyUp = _skyCameraUp;
+            var originalFog = (float[])_fogParams.Clone();
+            var originalSkyMatrix = BuildSkyViewProjection(originalViewProjection);
+
+            // MrCrayfish-style virtual camera behind the nearest mirror face, looking toward
+            // the player: one shared render stretched over every mirror face by face UV.
+            var camera = BuildVirtualMirrorCamera(_mirrorCandidates[0].Face);
+            if (camera.HasValue)
+            {
+                _renderCameraPosition = originalRenderCameraPosition;
+                commandList.SetFramebuffer(_mirrorPlanarFramebuffer!);
+                commandList.SetFullViewport(0);
+                commandList.ClearColorTarget(0, new RgbaFloat(_fogParams[0], _fogParams[1], _fogParams[2], 1f));
+                commandList.ClearDepthStencil(1f);
+
+                SetMirrorCameraUniforms(commandList, camera.Value.ViewProjection, camera.Value.Position,
+                    camera.Value.Forward, camera.Value.Right, camera.Value.Up, camera.Value.SkyViewProjection);
+                DrawMirrorCameraScene(commandList);
+
+                Array.Copy(originalFog, _fogParams, _fogParams.Length);
+                SetMirrorCameraUniforms(commandList, originalViewProjection, originalRenderCameraPosition,
+                    originalSkyForward, originalSkyRight, originalSkyUp, originalSkyMatrix);
+                commandList.SetFramebuffer(scaled ? _scaleFramebuffer! : _mirrorWorldFramebuffer!);
+                commandList.SetFullViewport(0);
+                WriteMirrorSettings(commandList, camera.Value.SampleViewProjection);
+                _activeMirrorTextureSet = _mirrorPlanarSet;
+                DrawWorldPass(commandList, _mirrorDrawCommands, _indirectScratch, _mirrorPipeline, ref _mirrorCullData, forceCpuCull: true);
+            }
+
+            // Camera uniforms and culling state are restored before the screen-space composite.
+            _activeMirrorTextureSet = _mirrorSceneSet;
         }
 
         private void DrawMirrorCameraScene(CommandList commandList)
         {
             // Deliberately render only the scene passes here. This method never calls the mirror
             // compositor, so mirror surfaces in the reflected view stay ordinary base material.
-            RecordMirrorSky(commandList);
+            RecordMirrorSky(commandList, _mirrorPlanarWidth > 0 && _mirrorPlanarHeight > 0
+                ? (float)_mirrorPlanarWidth / _mirrorPlanarHeight : 1f);
             DrawWorldPass(commandList, _drawCommands, _indirectScratch, _pipeline, ref _opaqueCullData);
             if (_cutoutDrawCommands.Count > 0)
                 DrawWorldPass(commandList, _cutoutDrawCommands, _cutoutIndirectScratch, _cutoutPipeline, ref _cutoutCullData);
@@ -430,10 +485,9 @@ void main() {
                     _translucentPipeline, ref _glassCullData);
         }
 
-        private void RecordMirrorSky(CommandList commandList)
+        private void RecordMirrorSky(CommandList commandList, float aspect)
         {
             if (_skyPipeline == null || _skyFogSet == null) return;
-            float aspect = (float)_sc.Framebuffer.Width / _sc.Framebuffer.Height;
             var v = _skyVertexScratch;
             SetSkyVertex(v, 0, -1f, -1f, BuildSkyRay(-1f, -1f, aspect));
             SetSkyVertex(v, 1, 1f, -1f, BuildSkyRay(1f, -1f, aspect));
@@ -563,6 +617,42 @@ void main() {
             var reflectedUp = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, reflectedInverseView));
             return new ReflectedCamera(cameraPosition, reflectedForward, reflectedRight, reflectedUp,
                 viewProjection, sampleViewProjection, skyViewProjection);
+        }
+
+        // MrCrayfish Furniture Mod-style virtual mirror camera: an eye just behind the mirror
+        // face (inside the block) looking toward the player, rendered once into the square
+        // mirror target and stretched over every mirror face by the shader's face UV lookup.
+        // No projection sampling: robust at any angle, like the original mod.
+        private ReflectedCamera? BuildVirtualMirrorCamera(MirrorFaceDescriptor face)
+        {
+            var normal = new Vector3((float)face.Normal.X, (float)face.Normal.Y, (float)face.Normal.Z);
+            var blockCenter = new Vector3(
+                (float)(face.BlockPosition.X - _renderOriginX) + 0.5f,
+                (float)(face.BlockPosition.Y - _renderOriginY) + 0.5f,
+                (float)(face.BlockPosition.Z - _renderOriginZ) + 0.5f);
+            var eye = blockCenter - normal * 0.43f;
+            var toPlayer = _renderCameraPosition - eye;
+            if (toPlayer.LengthSquared() < 1e-6f) toPlayer = normal;
+            var forward = Vector3.Normalize(toPlayer);
+            var referenceUp = Math.Abs(forward.Y) > 0.95f ? Vector3.UnitX : Vector3.UnitY;
+            var view = Matrix4x4.CreateLookAt(eye, eye + forward, referenceUp);
+            if (!Matrix4x4.Invert(view, out var inverseView)) return null;
+
+            float aspect = _mirrorPlanarWidth > 0 && _mirrorPlanarHeight > 0
+                ? (float)_mirrorPlanarWidth / _mirrorPlanarHeight : 1f;
+            var projection = Matrix4x4.CreatePerspectiveFieldOfView(
+                VirtualMirrorFovDegrees * MathF.PI / 180f, aspect, _nearPlane, _farPlane);
+            var viewProjection = view * projection;
+            var skyView = view;
+            skyView.M41 = 0f;
+            skyView.M42 = 0f;
+            skyView.M43 = 0f;
+            var skyViewProjection = skyView * projection;
+
+            var right = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, inverseView));
+            var up = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, inverseView));
+            return new ReflectedCamera(eye, forward, right, up,
+                viewProjection, viewProjection, skyViewProjection);
         }
 
         private Matrix4x4 BuildSkyViewProjection(Matrix4x4 viewProjection)

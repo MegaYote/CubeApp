@@ -628,16 +628,29 @@ namespace Cubuild
         }
 
         /// <summary>
-        /// v29 saves predate the appended mirror stock ID. All existing stock IDs stayed in place;
-        /// only the custom suffix and item IDs after it need shifting. Do not treat arbitrary
-        /// stock-pack changes as compatible.
+        /// Older saves predate one or both of the appended disco/mirror stock IDs (the tail of
+        /// the catalog is disco+mirror in the Cubuild pack, mirror+disco in the Minecraft pack).
+        /// All existing stock IDs stayed in place; only the custom suffix and item IDs after it
+        /// need shifting. Do not treat arbitrary stock-pack changes as compatible.
         /// </summary>
         internal static bool IsCompatiblePreMirrorStockCount(int savedCount, int installedCount)
-            => installedCount == savedCount + 1
-                && installedCount == BlockRegistry.StockCount
-                && BlockRegistry.StockCount > 1
-                && BlockRegistry.IsMirror(BlockRegistry.StockCount - 1)
-                && string.Equals(BlockRegistry.GetName(BlockRegistry.StockCount - 1), "mirror", StringComparison.OrdinalIgnoreCase);
+        {
+            if (installedCount != BlockRegistry.StockCount || BlockRegistry.StockCount < 2) return false;
+            if (savedCount != installedCount - 1 && savedCount != installedCount - 2) return false;
+            int last = BlockRegistry.StockCount - 1;
+            int second = BlockRegistry.StockCount - 2;
+            string lastName = BlockRegistry.GetName(last);
+            string secondName = BlockRegistry.GetName(second);
+            bool cubuildTail = string.Equals(lastName, "mirror", StringComparison.OrdinalIgnoreCase)
+                && BlockRegistry.IsMirror(last)
+                && string.Equals(secondName, "disco", StringComparison.OrdinalIgnoreCase)
+                && BlockRegistry.IsDisco(second);
+            bool minecraftTail = string.Equals(lastName, "disco", StringComparison.OrdinalIgnoreCase)
+                && BlockRegistry.IsDisco(last)
+                && string.Equals(secondName, "mirror", StringComparison.OrdinalIgnoreCase)
+                && BlockRegistry.IsMirror(second);
+            return cubuildTail || minecraftTail;
+        }
 
         private static int[] BuildV24CustomIndexMap(
             IReadOnlyList<CustomBlockRecord> savedBlocks,
