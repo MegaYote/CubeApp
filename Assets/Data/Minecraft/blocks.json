@@ -1379,15 +1379,6 @@
       "inventory": false
     },
     {
-      "id": "mirror",
-      "displayName": "Mirror",
-      "material": "misc",
-      "mirror": true,
-      "texture": "0,5",
-      "mapColor": "#AEBAC4",
-      "hardness": 2.5
-    },
-    {
       "id": "disco",
       "displayName": "Disco Block",
       "material": "misc",

@@ -628,28 +628,19 @@ namespace Cubuild
         }
 
         /// <summary>
-        /// Older saves predate one or both of the appended disco/mirror stock IDs (the tail of
-        /// the catalog is disco+mirror in the Cubuild pack, mirror+disco in the Minecraft pack).
-        /// All existing stock IDs stayed in place; only the custom suffix and item IDs after it
-        /// need shifting. Do not treat arbitrary stock-pack changes as compatible.
+        /// Older saves may predate the disco stock block (installed-1) or postdate the removed
+        /// mirror stock block (installed+1, from the brief era when a reflective Mirror block
+        /// was appended after Disco in the Cubuild pack / before it in the Minecraft pack).
+        /// Existing stock IDs stayed in place; the removed tail stock ID remaps to the Disco
+        /// Block on load. Do not treat arbitrary stock-pack changes as compatible.
         /// </summary>
         internal static bool IsCompatiblePreMirrorStockCount(int savedCount, int installedCount)
         {
-            if (installedCount != BlockRegistry.StockCount || BlockRegistry.StockCount < 2) return false;
-            if (savedCount != installedCount - 1 && savedCount != installedCount - 2) return false;
+            if (installedCount != BlockRegistry.StockCount || BlockRegistry.StockCount < 1) return false;
             int last = BlockRegistry.StockCount - 1;
-            int second = BlockRegistry.StockCount - 2;
-            string lastName = BlockRegistry.GetName(last);
-            string secondName = BlockRegistry.GetName(second);
-            bool cubuildTail = string.Equals(lastName, "mirror", StringComparison.OrdinalIgnoreCase)
-                && BlockRegistry.IsMirror(last)
-                && string.Equals(secondName, "disco", StringComparison.OrdinalIgnoreCase)
-                && BlockRegistry.IsDisco(second);
-            bool minecraftTail = string.Equals(lastName, "disco", StringComparison.OrdinalIgnoreCase)
-                && BlockRegistry.IsDisco(last)
-                && string.Equals(secondName, "mirror", StringComparison.OrdinalIgnoreCase)
-                && BlockRegistry.IsMirror(second);
-            return cubuildTail || minecraftTail;
+            if (!string.Equals(BlockRegistry.GetName(last), "disco", StringComparison.OrdinalIgnoreCase)
+                || !BlockRegistry.IsDisco(last)) return false;
+            return savedCount == installedCount - 1 || savedCount == installedCount + 1;
         }
 
         private static int[] BuildV24CustomIndexMap(
@@ -684,6 +675,10 @@ namespace Cubuild
 
             byte Remap(byte block)
             {
+                // Saves from the brief reflective-Mirror era carry one extra appended stock ID
+                // (the removed Mirror block) as their tail; migrate it to the Disco Block.
+                if (savedStockCount == installedStockCount + 1 && block == savedStockCount - 1)
+                    return (byte)(installedStockCount - 1);
                 if (block < savedStockCount) return block;
                 int savedCustomIndex = block - savedStockCount;
                 if ((uint)savedCustomIndex >= (uint)savedCustomCount)
@@ -725,6 +720,8 @@ namespace Cubuild
             int Remap(int id)
             {
                 if (id <= 0) return id;
+                if (savedStockCount == installedStockCount + 1 && id == savedStockCount - 1)
+                    return installedStockCount - 1; // removed Mirror stock -> Disco Block
                 if (id < savedStockCount) return id;
                 int savedCustomIndex = id - savedStockCount;
                 if ((uint)savedCustomIndex < (uint)customIndexMap.Count)
