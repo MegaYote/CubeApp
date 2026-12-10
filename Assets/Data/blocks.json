@@ -1379,6 +1379,15 @@
       "texture": "0,5",
       "mapColor": "#AEBAC4",
       "hardness": 2.5
+    },
+    {
+      "id": "mirror",
+      "displayName": "Mirror",
+      "material": "misc",
+      "mirror": true,
+      "texture": "0,5",
+      "mapColor": "#AEBAC4",
+      "hardness": 2.5
     }
   ]
 }
