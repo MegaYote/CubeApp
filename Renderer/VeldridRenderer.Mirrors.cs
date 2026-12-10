@@ -216,6 +216,10 @@ void main() {
     }
     if (vColor.a > -300.5) discard;
     vec3 normal = normalForFace(vFaceDirection);
+    // Plane filter for per-plane composite passes: when active, only faces matching the
+    // current reflection plane draw here (other planes get their own pass; the earlier
+    // basic pass already painted them steel so nothing is ever invisible).
+    if (mirrorOptions.w > 0.5 && abs(dot(normal, normalize(fancyFaces[0].xyz)) - 1.0) > 0.01) discard;
 
     // Quantize the reflection lookup to the same 16x16 texel grid as a block tile so every
     // block of a mirror wall samples the reflection identically. Both samplers are nearest.
@@ -469,13 +473,29 @@ void main() {
             var originalFog = (float[])_fogParams.Clone();
             var originalSkyMatrix = BuildSkyViewProjection(originalViewProjection);
 
-            // The nearest mirror face defines the reflection plane. One render of the reflected
-            // camera is shared by every mirror face: the shader projects each surface point
-            // through it and samples the mirrored view, so multi-block walls line up.
-            var camera = BuildReflectedCamera(_mirrorCandidates[0].Face, originalViewProjection);
-            if (camera.HasValue)
+            // One reflected render per distinct candidate plane (nearest first): the shader
+            // filters faces by plane normal, so every visible orientation gets a correct
+            // reflection instead of sampling through another plane's camera (black/garbage).
+            // The basic steel pass above already painted every face, so faces filtered out
+            // of a given composite still stay visible panels rather than holes.
+            var planeFaces = new List<MirrorFaceDescriptor>();
+            for (int i = 0; i < selectedFaceCount && i < _mirrorCandidates.Count; i++)
+            {
+                var f = _mirrorCandidates[i].Face;
+                bool seen = false;
+                foreach (var pf in planeFaces)
+                {
+                    if (pf.Normal.Equals(f.Normal)) { seen = true; break; }
+                }
+                if (!seen) planeFaces.Add(f);
+            }
+
+            foreach (var planeFace in planeFaces)
             {
                 _renderCameraPosition = originalRenderCameraPosition;
+                _viewProjection = originalViewProjection;
+                var camera = BuildReflectedCamera(planeFace, originalViewProjection);
+                if (!camera.HasValue) continue;
                 commandList.SetFramebuffer(_mirrorPlanarFramebuffer!);
                 commandList.SetFullViewport(0);
                 commandList.ClearColorTarget(0, new RgbaFloat(_fogParams[0], _fogParams[1], _fogParams[2], 1f));
@@ -492,9 +512,9 @@ void main() {
                     originalSkyForward, originalSkyRight, originalSkyUp, originalSkyMatrix);
                 commandList.SetFramebuffer(scaled ? _scaleFramebuffer! : _mirrorWorldFramebuffer!);
                 commandList.SetFullViewport(0);
-                WriteMirrorSettings(commandList, camera.Value.SampleViewProjection);
+                WriteMirrorSettings(commandList, camera.Value.SampleViewProjection, planeFace.Normal);
                 _activeMirrorTextureSet = _mirrorPlanarSet;
-                            // Direct draws for the mirror slice: bypassing the indirect/cull machinery matters
+            // Direct draws for the mirror slice: bypassing the indirect/cull machinery matters
             // here because the shared indirect scratch/args are rebuilt by every other pass and
             // the mirror subset goes missing through it (verified: direct draws rasterize,
             // indirect mirror draws produced no fragments). Mirror chunks are few, so the
@@ -601,12 +621,17 @@ void main() {
             commandList.UpdateBuffer(_projViewBuffer, 0, ref projectionView);
         }
 
-        private void WriteMirrorSettings(CommandList commandList, Matrix4x4 reflectedViewProjection)
+        private void WriteMirrorSettings(CommandList commandList, Matrix4x4 reflectedViewProjection,
+            Cubuild.Point3D planeNormal)
         {
             Array.Clear(_mirrorSettings);
             _mirrorSettings[0] = 1f;
             _mirrorSettings[1] = MirrorDebugVisualization ? 1f : 0f;
             _mirrorSettings[2] = MirrorAlphaDebug ? 1f : 0f;
+            _mirrorSettings[3] = 1f; // plane filter active
+            _mirrorSettings[4] = (float)planeNormal.X;
+            _mirrorSettings[5] = (float)planeNormal.Y;
+            _mirrorSettings[6] = (float)planeNormal.Z;
             CopyMatrixToSettings(reflectedViewProjection, _mirrorSettings, MirrorSettingsMatrixOffset);
             commandList.UpdateBuffer(_mirrorSettingsBuffer!, 0, _mirrorSettings);
         }
