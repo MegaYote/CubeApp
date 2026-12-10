@@ -178,7 +178,7 @@ namespace Cubuild
                 if (!fragmentSource.Contains("uniform MirrorSettings", StringComparison.Ordinal)
                     || !fragmentSource.Contains("mat4 reflectedProjView;", StringComparison.Ordinal)
                     || !fragmentSource.Contains("uMirrorScene", StringComparison.Ordinal)
-                    || !fragmentSource.Contains("planarHit", StringComparison.Ordinal)
+                    || !fragmentSource.Contains("cubeHit", StringComparison.Ordinal)
                     || !fragmentSource.Contains("vColor.a > -300.5", StringComparison.Ordinal))
                     throw new Exception("planar reflection shader contract");
                 var compiled = SpirvCompilation.CompileGlslToSpirv(fragmentSource, "main",
