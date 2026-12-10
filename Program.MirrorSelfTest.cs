@@ -77,12 +77,12 @@ namespace Cubuild
                     throw new Exception($"aurora lucky-night rate out of range: {luckyNights}/6000");
 
                 BlockRegistry.LoadDefault();
-                int mirrorId = BlockRegistry.GetId("mirror");
-                if (!BlockRegistry.IsMirror(mirrorId) || !BlockRegistry.IsOpaque(mirrorId)
-                    || !BlockRegistry.IsSolid(mirrorId) || BlockRegistry.MaterialOf(mirrorId) != "misc")
-                    throw new Exception("mirror material classification");
+                bool mirrorRemoved;
+                try { BlockRegistry.GetId("mirror"); mirrorRemoved = false; }
+                catch { mirrorRemoved = true; }
+                if (!mirrorRemoved) throw new Exception("mirror block should be removed");
                 int discoId = BlockRegistry.GetId("disco");
-                if (discoId == mirrorId || !BlockRegistry.IsDisco(discoId) || BlockRegistry.IsMirror(discoId)
+                if (!BlockRegistry.IsDisco(discoId) || BlockRegistry.IsMirror(discoId)
                     || !BlockRegistry.IsOpaque(discoId) || !BlockRegistry.IsSolid(discoId)
                     || BlockRegistry.MaterialOf(discoId) != "misc")
                     throw new Exception("disco material classification");
@@ -93,10 +93,10 @@ namespace Cubuild
                     new Point3D(0, 1, 0), new Point3D(0, -1, 0),
                     new Point3D(0, 0, 1), new Point3D(0, 0, -1),
                 };
-                var expectedTile = BlockRegistry.FaceTexture(mirrorId, normals[0]);
+                var expectedTile = BlockRegistry.FaceTexture(discoId, normals[0]);
                 foreach (var normal in normals)
                 {
-                    var tile = BlockRegistry.FaceTexture(mirrorId, normal);
+                    var tile = BlockRegistry.FaceTexture(discoId, normal);
                     if (tile.X != expectedTile.X || tile.Y != expectedTile.Y
                         || tile.Width != expectedTile.Width || tile.Height != expectedTile.Height)
                         throw new Exception("mirror six-face atlas assignment");
@@ -111,13 +111,13 @@ namespace Cubuild
                 if (!ProgramSaveCompatibility()) throw new Exception("pre-mirror v29 stock migration classification");
 
                 BlockRegistry.LoadFromFolder("Assets/Data/Minecraft");
-                int classicMirrorId = BlockRegistry.GetId("mirror");
-                if (!BlockRegistry.IsMinecraftMode || !BlockRegistry.IsMirror(classicMirrorId)
-                    || !BlockRegistry.IsOpaque(classicMirrorId) || !BlockRegistry.IsSolid(classicMirrorId))
-                    throw new Exception("Classic mirror catalog");
+                bool classicMirrorRemoved;
+                try { BlockRegistry.GetId("mirror"); classicMirrorRemoved = false; }
+                catch { classicMirrorRemoved = true; }
+                if (!classicMirrorRemoved) throw new Exception("Classic mirror catalog should be removed");
 
                 int classicDiscoId = BlockRegistry.GetId("disco");
-                if (!BlockRegistry.IsDisco(classicDiscoId) || BlockRegistry.IsMirror(classicDiscoId)
+                if (!BlockRegistry.IsMinecraftMode || !BlockRegistry.IsDisco(classicDiscoId) || BlockRegistry.IsMirror(classicDiscoId)
                     || !BlockRegistry.IsOpaque(classicDiscoId) || !BlockRegistry.IsSolid(classicDiscoId))
                     throw new Exception("Classic disco catalog");
 
@@ -134,8 +134,9 @@ namespace Cubuild
             {
                 int current = BlockRegistry.StockCount;
                 if (!Program.IsCompatiblePreMirrorStockCount(current - 1, current)
-                    || !Program.IsCompatiblePreMirrorStockCount(current - 2, current)
-                    || Program.IsCompatiblePreMirrorStockCount(current - 3, current)) return false;
+                    || !Program.IsCompatiblePreMirrorStockCount(current + 1, current)
+                    || Program.IsCompatiblePreMirrorStockCount(current - 2, current)
+                    || Program.IsCompatiblePreMirrorStockCount(current + 2, current)) return false;
 
                 var faces = new byte[CustomBlockStore.FaceCount][];
                 for (int face = 0; face < faces.Length; face++)
@@ -161,7 +162,13 @@ namespace Cubuild
                 var save = new WorldSave();
                 save.Chunks.Add(new SavedChunk { Blocks = new[] { (byte)(current - 1) } });
                 Program.RemapSavedBlockIds(save, current - 1, new[] { 0 });
-                return save.Chunks[0].Blocks[0] == current;
+                if (save.Chunks[0].Blocks[0] != current) return false;
+                // Mirror-era saves (one extra appended stock ID): the removed Mirror tail
+                // stock ID must migrate to the Disco Block (now the last stock ID).
+                var mirrorEraSave = new WorldSave();
+                mirrorEraSave.Chunks.Add(new SavedChunk { Blocks = new[] { (byte)current } });
+                Program.RemapSavedBlockIds(mirrorEraSave, current + 1, new[] { 0 });
+                return mirrorEraSave.Chunks[0].Blocks[0] == current - 1;
             }
 
             static void ValidateMirrorShaderCompiles()
