@@ -27,7 +27,6 @@ namespace Cubuild.Renderer
         // MrCrayfish Furniture Mod-style virtual mirror camera: a square render from an eye
         // just behind the pane looking at the player, stretched over the face (their defaults
         // are 64px quality / 80 degree FOV; we render a bit larger and texel-quantize).
-        internal const float VirtualMirrorFovDegrees = 80f;
         internal const uint VirtualMirrorMaxSize = 256u;
         internal static uint MirrorSettingsBufferSizeBytes => (uint)(MirrorSettingsFloatCount * sizeof(float));
         private Texture? _mirrorPlanarColorTexture;
@@ -206,29 +205,54 @@ vec3 faceVForDirection(uint direction) {
 void main() {
     // Only real mirror faces reach here: disco faces (-300) are shaded by the main pass and
     // everything else is ordinary geometry drawn by the scene passes.
+    // TEMP DEBUG (env CUBUILD_MIRROR_ALPHA=1): encode vColor.a bands for every fragment.
+    if (mirrorOptions.z > 0.5) {
+        vec3 dbgBand = vColor.a < -300.5 ? vec3(1.0, 0.0, 1.0)
+            : (vColor.a < -250.0 ? vec3(0.0, 1.0, 0.0)
+            : (vColor.a < -150.0 ? vec3(0.0, 0.0, 1.0)
+            : (vColor.a < -50.0 ? vec3(0.0, 1.0, 1.0) : vec3(1.0, 0.0, 0.0))));
+        outColor = vec4(dbgBand, 1.0); return;
+    }
     if (vColor.a > -300.5) discard;
     vec3 normal = normalForFace(vFaceDirection);
 
-    // Quantize the lookup to the same 16x16 texel grid as a block tile so the virtual-camera
-    // image reads as chunky pixels like every other block texture.
+    // Quantize the reflection lookup to the same 16x16 texel grid as a block tile so every
+    // block of a mirror wall samples the reflection identically. Both samplers are nearest.
     vec2 uv = fract(vLocalUV);
     vec2 texelCenter = (floor(uv * 16.0) + 0.5) / 16.0;
+    vec3 samplePoint = vWorldPos
+        + (texelCenter.x - uv.x) * faceUForDirection(vFaceDirection)
+        + (texelCenter.y - uv.y) * faceVForDirection(vFaceDirection)
+        + normal * 0.002;
 
     bool planarHit = false;
     vec3 reflectedColor = vec3(0.0);
     if (mirrorOptions.x > 0.5) {
-        // MrCrayfish-style: one virtual-camera render from just behind the nearest mirror
-        // face, looking toward the player, stretched over this face by its UVs.
-        reflectedColor = texture(sampler2D(uMirrorScene, uMirrorSampler), texelCenter).rgb;
-        planarHit = true;
+        // One reflected-camera render is shared by every mirror face: project this surface
+        // point through it and read what the mirrored view sees there.
+        vec4 reflectionClip = reflectedProjView * vec4(samplePoint, 1.0);
+        if (reflectionClip.w > 0.0001 && reflectionClip.z >= 0.0 && reflectionClip.z <= reflectionClip.w
+            && !any(isnan(reflectionClip)) && !any(isinf(reflectionClip))) {
+            vec2 reflectionUv = reflectionClip.xy / reflectionClip.w * 0.5 + 0.5;
+            // NDC -> texel: the render target's top row is sampled at v=0 (D3D convention).
+            reflectionUv.y = 1.0 - reflectionUv.y;
+            if (all(greaterThanEqual(reflectionUv, vec2(0.0)))
+                && all(lessThanEqual(reflectionUv, vec2(1.0)))) {
+                reflectedColor = texture(sampler2D(uMirrorScene, uMirrorSampler), reflectionUv).rgb;
+                planarHit = true;
+            }
+        }
     }
     if (!planarHit) {
-        // Basic mode (Fancy Reflections off) or the sample fell outside the reflected camera.
-        // Screen-space reflections cannot resolve a head-on mirror, and sampling the scene copy
-        // there returns whatever sits behind the pane - which is why the block read as
-        // invisible. Fall back to a dark polished surface so a mirror always looks solid.
-        reflectedColor = vec3(0.085, 0.095, 0.115);
+        // Basic mode (Fancy Reflections off) or the sample fell outside the reflected camera:
+        // fall back to a polished steel surface so a mirror always reads as a solid block.
+        reflectedColor = vec3(0.32, 0.36, 0.42);
     }
+    // Panel frame: darken the outer texel ring so the face reads as a solid panel even when
+    // the reflection happens to match the background behind the block.
+    vec2 edgeDist = min(uv, 1.0 - uv);
+    float frame = smoothstep(0.0, 0.09, min(edgeDist.x, edgeDist.y));
+    reflectedColor *= mix(0.45, 1.0, frame);
     // Debug visualization (mirrorOptions.y, CUBUILD_MIRROR_DEBUG=1): magenta = no planar
     // sample, left half = the projected reflection, right half = planar texture stretched.
     if (mirrorOptions.y > 0.5) {
@@ -405,6 +429,7 @@ void main() {
             // Basic composite first (settings cleared: dark polished fallback), then the planar
             // composite overwrites it when a reflected-camera render is available.
             Array.Clear(_mirrorSettings);
+            _mirrorSettings[2] = MirrorAlphaDebug ? 1f : 0f;
             commandList.UpdateBuffer(_mirrorSettingsBuffer!, 0, _mirrorSettings);
             _activeMirrorTextureSet = _mirrorSceneSet;
             commandList.SetFramebuffer(scaled ? _scaleFramebuffer! : _mirrorWorldFramebuffer!);
@@ -443,9 +468,10 @@ void main() {
             var originalFog = (float[])_fogParams.Clone();
             var originalSkyMatrix = BuildSkyViewProjection(originalViewProjection);
 
-            // MrCrayfish-style virtual camera behind the nearest mirror face, looking toward
-            // the player: one shared render stretched over every mirror face by face UV.
-            var camera = BuildVirtualMirrorCamera(_mirrorCandidates[0].Face);
+            // The nearest mirror face defines the reflection plane. One render of the reflected
+            // camera is shared by every mirror face: the shader projects each surface point
+            // through it and samples the mirrored view, so multi-block walls line up.
+            var camera = BuildReflectedCamera(_mirrorCandidates[0].Face, originalViewProjection);
             if (camera.HasValue)
             {
                 _renderCameraPosition = originalRenderCameraPosition;
@@ -493,8 +519,7 @@ void main() {
         {
             // Deliberately render only the scene passes here. This method never calls the mirror
             // compositor, so mirror surfaces in the reflected view stay ordinary base material.
-            RecordMirrorSky(commandList, _mirrorPlanarWidth > 0 && _mirrorPlanarHeight > 0
-                ? (float)_mirrorPlanarWidth / _mirrorPlanarHeight : 1f);
+            RecordMirrorSky(commandList, (float)_sc.Framebuffer.Width / _sc.Framebuffer.Height);
             DrawWorldPass(commandList, _drawCommands, _indirectScratch, _pipeline, ref _opaqueCullData);
             if (_cutoutDrawCommands.Count > 0)
                 DrawWorldPass(commandList, _cutoutDrawCommands, _cutoutIndirectScratch, _cutoutPipeline, ref _cutoutCullData);
@@ -578,6 +603,7 @@ void main() {
             Array.Clear(_mirrorSettings);
             _mirrorSettings[0] = 1f;
             _mirrorSettings[1] = MirrorDebugVisualization ? 1f : 0f;
+            _mirrorSettings[2] = MirrorAlphaDebug ? 1f : 0f;
             CopyMatrixToSettings(reflectedViewProjection, _mirrorSettings, MirrorSettingsMatrixOffset);
             commandList.UpdateBuffer(_mirrorSettingsBuffer!, 0, _mirrorSettings);
         }
@@ -653,42 +679,6 @@ void main() {
                 viewProjection, sampleViewProjection, skyViewProjection);
         }
 
-        // MrCrayfish Furniture Mod-style virtual mirror camera: an eye just behind the mirror
-        // face (inside the block) looking toward the player, rendered once into the square
-        // mirror target and stretched over every mirror face by the shader's face UV lookup.
-        // No projection sampling: robust at any angle, like the original mod.
-        private ReflectedCamera? BuildVirtualMirrorCamera(MirrorFaceDescriptor face)
-        {
-            var normal = new Vector3((float)face.Normal.X, (float)face.Normal.Y, (float)face.Normal.Z);
-            var blockCenter = new Vector3(
-                (float)(face.BlockPosition.X - _renderOriginX) + 0.5f,
-                (float)(face.BlockPosition.Y - _renderOriginY) + 0.5f,
-                (float)(face.BlockPosition.Z - _renderOriginZ) + 0.5f);
-            var eye = blockCenter - normal * 0.43f;
-            var toPlayer = _renderCameraPosition - eye;
-            if (toPlayer.LengthSquared() < 1e-6f) toPlayer = normal;
-            var forward = Vector3.Normalize(toPlayer);
-            var referenceUp = Math.Abs(forward.Y) > 0.95f ? Vector3.UnitX : Vector3.UnitY;
-            var view = Matrix4x4.CreateLookAt(eye, eye + forward, referenceUp);
-            if (!Matrix4x4.Invert(view, out var inverseView)) return null;
-
-            float aspect = _mirrorPlanarWidth > 0 && _mirrorPlanarHeight > 0
-                ? (float)_mirrorPlanarWidth / _mirrorPlanarHeight : 1f;
-            var projection = Matrix4x4.CreatePerspectiveFieldOfView(
-                VirtualMirrorFovDegrees * MathF.PI / 180f, aspect, _nearPlane, _farPlane);
-            var viewProjection = view * projection;
-            var skyView = view;
-            skyView.M41 = 0f;
-            skyView.M42 = 0f;
-            skyView.M43 = 0f;
-            var skyViewProjection = skyView * projection;
-
-            var right = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitX, inverseView));
-            var up = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, inverseView));
-            return new ReflectedCamera(eye, forward, right, up,
-                viewProjection, viewProjection, skyViewProjection);
-        }
-
         private Matrix4x4 BuildSkyViewProjection(Matrix4x4 viewProjection)
         {
             var projection = BuildProjection();
@@ -749,6 +739,8 @@ void main() {
             Environment.GetEnvironmentVariable("CUBUILD_MIRROR_DUMP") != "0";
         private static bool MirrorDebugVisualization =>
             Environment.GetEnvironmentVariable("CUBUILD_MIRROR_DEBUG") == "1";
+        private static bool MirrorAlphaDebug =>
+            Environment.GetEnvironmentVariable("CUBUILD_MIRROR_ALPHA") == "1";
 
         // Reads the planar reflection target and the composited world back to disk (BMP) so the
         // reflection pass can be inspected even when the on-screen result looks wrong. Throttled
