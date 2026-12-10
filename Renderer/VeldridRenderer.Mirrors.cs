@@ -409,7 +409,24 @@ void main() {
             _activeMirrorTextureSet = _mirrorSceneSet;
             commandList.SetFramebuffer(scaled ? _scaleFramebuffer! : _mirrorWorldFramebuffer!);
             commandList.SetFullViewport(0);
-            DrawWorldPass(commandList, _mirrorDrawCommands, _indirectScratch, _mirrorPipeline, ref _mirrorCullData, forceCpuCull: true);
+                        // Direct draws for the mirror slice: bypassing the indirect/cull machinery matters
+            // here because the shared indirect scratch/args are rebuilt by every other pass and
+            // the mirror subset goes missing through it (verified: direct draws rasterize,
+            // indirect mirror draws produced no fragments). Mirror chunks are few, so the
+            // per-chunk DrawIndexed cost is negligible. The fragment shader discards everything
+            // except real mirror faces, exactly as the indirect path relied on.
+            commandList.SetPipeline(_mirrorPipeline);
+            commandList.SetGraphicsResourceSet(0, _projViewSet);
+            if (_textureSet != null) commandList.SetGraphicsResourceSet(1, _textureSet);
+            commandList.SetGraphicsResourceSet(2, _fogSet);
+            commandList.SetGraphicsResourceSet(3, _activeMirrorTextureSet ?? _mirrorSceneSet);
+            commandList.SetVertexBuffer(0, _megaVertexBuffer);
+            commandList.SetIndexBuffer(_megaIndexBuffer, IndexFormat.UInt16);
+            foreach (var draw in _mirrorDrawCommands)
+            {
+                var cmd = draw.Cmd;
+                commandList.DrawIndexed(cmd.IndexCount, cmd.InstanceCount, cmd.FirstIndex, (int)cmd.VertexOffset, cmd.FirstInstance);
+            }
 
             int selectedFaceCount = ClampFancyMirrorFaceCount(_mirrorCandidates.Count);
             WriteMirrorDiagnostics(scaled, selectedFaceCount);
@@ -448,7 +465,24 @@ void main() {
                 commandList.SetFullViewport(0);
                 WriteMirrorSettings(commandList, camera.Value.SampleViewProjection);
                 _activeMirrorTextureSet = _mirrorPlanarSet;
-                DrawWorldPass(commandList, _mirrorDrawCommands, _indirectScratch, _mirrorPipeline, ref _mirrorCullData, forceCpuCull: true);
+                            // Direct draws for the mirror slice: bypassing the indirect/cull machinery matters
+            // here because the shared indirect scratch/args are rebuilt by every other pass and
+            // the mirror subset goes missing through it (verified: direct draws rasterize,
+            // indirect mirror draws produced no fragments). Mirror chunks are few, so the
+            // per-chunk DrawIndexed cost is negligible. The fragment shader discards everything
+            // except real mirror faces, exactly as the indirect path relied on.
+            commandList.SetPipeline(_mirrorPipeline);
+            commandList.SetGraphicsResourceSet(0, _projViewSet);
+            if (_textureSet != null) commandList.SetGraphicsResourceSet(1, _textureSet);
+            commandList.SetGraphicsResourceSet(2, _fogSet);
+            commandList.SetGraphicsResourceSet(3, _activeMirrorTextureSet ?? _mirrorSceneSet);
+            commandList.SetVertexBuffer(0, _megaVertexBuffer);
+            commandList.SetIndexBuffer(_megaIndexBuffer, IndexFormat.UInt16);
+            foreach (var draw in _mirrorDrawCommands)
+            {
+                var cmd = draw.Cmd;
+                commandList.DrawIndexed(cmd.IndexCount, cmd.InstanceCount, cmd.FirstIndex, (int)cmd.VertexOffset, cmd.FirstInstance);
+            }
             }
 
             // Camera uniforms and culling state are restored before the screen-space composite.
