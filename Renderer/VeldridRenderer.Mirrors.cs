@@ -128,6 +128,7 @@ namespace Cubuild.Renderer
         private uint[] _mirrorCullData = Array.Empty<uint>();
         private readonly System.Diagnostics.Stopwatch _mirrorDebugClock = System.Diagnostics.Stopwatch.StartNew();
         private long _mirrorDebugNextMs;
+        private bool _inMirrorScene;
         private bool HasMirrorFaces => _mirrorFacesByChunk.Count != 0;
 
         internal static MirrorFaceDescriptor[] BuildMirrorFaceDescriptors(
@@ -482,7 +483,9 @@ void main() {
 
                 SetMirrorCameraUniforms(commandList, camera.Value.ViewProjection, camera.Value.Position,
                     camera.Value.Forward, camera.Value.Right, camera.Value.Up, camera.Value.SkyViewProjection);
-                DrawMirrorCameraScene(commandList);
+                _inMirrorScene = true;
+                try { DrawMirrorCameraScene(commandList); }
+                finally { _inMirrorScene = false; }
 
                 Array.Copy(originalFog, _fogParams, _fogParams.Length);
                 SetMirrorCameraUniforms(commandList, originalViewProjection, originalRenderCameraPosition,

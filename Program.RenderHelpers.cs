@@ -208,7 +208,7 @@ namespace Cubuild
                 (float)w.PlayerVelocity.Y, w.PlayerGrounded,
                 dead, dead ? Math.Clamp(w.LocalPlayer.DeathTimer / 0.5f, 0f, 1f) : 0f,
                 w.LocalPlayer.DeathRollDir, dead ? 0f : w.LocalPlayer.HurtTimer,
-                headPitch, 1f, sitAmount, bodyPitch, pitchAxisYaw);
+                headPitch, 1f, sitAmount, bodyPitch, pitchAxisYaw, isLocalPlayer: true);
         }
 
         /// <summary>

@@ -274,7 +274,7 @@ namespace Cubuild
                         {
                             _entityRenderScratch.Clear();
                             _entityRenderScratch.AddRange(World.Entities.MobRenderData);
-                            if (thirdPersonView) _entityRenderScratch.Add(BuildLocalPlayerRenderData());
+                            _entityRenderScratch.Add(BuildLocalPlayerRenderData());
                             AddRemotePlayersToRender(_entityRenderScratch);
                             gpuRenderer.SetEntities(_entityRenderScratch);
                             gpuRenderer.SetFallingBlocks(BuildFallingBlockRenderData());

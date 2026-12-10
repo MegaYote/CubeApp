@@ -41,6 +41,9 @@ namespace Cubuild
         /// <summary>Howler-only gameplay/animation state; neutral defaults for all other mobs.</summary>
         public readonly HowlerState HowlerState;
         public readonly float HowlerWindupProgress;
+        /// <summary>True only for the local (camera-owning) player snapshot. The renderer hides
+        /// it in first person but includes it in mirror reflections, like MrCrayfish's mod.</summary>
+        public readonly bool IsLocalPlayer;
 
         public MobRenderData(
             string mobType,
@@ -64,7 +67,8 @@ namespace Cubuild
             float bodyPitch = 0f,
             float pitchAxisYaw = 0f,
             HowlerState howlerState = HowlerState.Idle,
-            float howlerWindupProgress = 0f)
+            float howlerWindupProgress = 0f,
+            bool isLocalPlayer = false)
         {
             MobType = mobType;
             Position = position;
@@ -88,6 +92,7 @@ namespace Cubuild
             PitchAxisYaw = pitchAxisYaw;
             HowlerState = howlerState;
             HowlerWindupProgress = howlerWindupProgress;
+            IsLocalPlayer = isLocalPlayer;
         }
 
         /// <summary>

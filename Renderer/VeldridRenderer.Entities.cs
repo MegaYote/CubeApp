@@ -18,8 +18,20 @@ namespace Cubuild.Renderer
                 return;
             }
 
-            int totalVertexFloats = instances.Count * _playerVertsPerInstance * DuckFloatsPerVertex;
-            int totalIndices = instances.Count * _playerIndicesPerInstance;
+            // The local player snapshot is always sent (mirror scenes need it, like
+            // MrCrayfish's mod rendering the player into the mirror view), but first-person
+            // main scene must not draw your own body from inside the camera.
+            int kept = 0;
+            for (int i = 0; i < instances.Count; i++)
+            {
+                var inst = instances[i];
+                if (inst.IsLocalPlayer && _firstPersonCamera && !_inMirrorScene) continue;
+                kept++;
+            }
+            if (kept == 0) return;
+
+            int totalVertexFloats = kept * _playerVertsPerInstance * DuckFloatsPerVertex;
+            int totalIndices = kept * _playerIndicesPerInstance;
 
             if (_playerVertexScratch.Length < totalVertexFloats)
             {
@@ -35,6 +47,7 @@ namespace Cubuild.Renderer
             ushort baseVertex = 0;
             foreach (var inst in instances)
             {
+                if (inst.IsLocalPlayer && _firstPersonCamera && !_inMirrorScene) continue;
                 _entityLight = GetMobLight(inst.Position.X, inst.Position.Y, inst.Position.Z);
                 WritePlayer(inst, ref vf, ref ii, ref baseVertex);
             }
